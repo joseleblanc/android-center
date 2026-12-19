@@ -69,13 +69,19 @@ try {
     }
 
     $headers = @{ Authorization = "Bearer $token" }
-    $result = Invoke-RestMethod `
-        -Uri $updateUrl `
-        -Method Post `
-        -Headers $headers `
-        -ContentType 'application/zip' `
-        -InFile $zipPath `
-        -TimeoutSec 30
+    $defaultProxy = [Net.WebRequest]::DefaultWebProxy
+    try {
+        [Net.WebRequest]::DefaultWebProxy = $null
+        $result = Invoke-RestMethod `
+            -Uri $updateUrl `
+            -Method Post `
+            -Headers $headers `
+            -ContentType 'application/zip' `
+            -InFile $zipPath `
+            -TimeoutSec 30
+    } finally {
+        [Net.WebRequest]::DefaultWebProxy = $defaultProxy
+    }
     if ($result.updated -ne $true) {
         throw 'O celular não confirmou a atualização.'
     }
@@ -87,7 +93,7 @@ try {
     if ($response -and [int]$response.StatusCode -eq 401) {
         $message = 'Token inválido. Copie novamente o Authorization na tela Conexão do app.'
     } elseif ($response -and [int]$response.StatusCode -eq 404) {
-        $message = 'O APK instalado ainda não tem o atualizador. Instale primeiro o APK com esse suporte.'
+        $message = 'O servidor respondeu 404. Confira se o app está aberto e se o endereço é do celular certo; se estiver correto, o APK precisa conter o endpoint /api/update.'
     }
     Write-Host "Falha ao atualizar: $message" -ForegroundColor Red
 } finally {

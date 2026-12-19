@@ -17,6 +17,8 @@ os arquivos e recarrega a tela sem reinstalar o APK. Alterações nativas do
 Android ainda exigem gerar e instalar outro APK.
 Use uma rede Wi-Fi confiável; não encaminhe a porta `8765` para a internet nem
 compartilhe o token.
+Se o atualizador retornar 404, feche e reabra o app, copie o endereço novamente
+em **Conexão** e confirme que instalou o APK da execução mais recente.
 
 ## Telas do painel
 
