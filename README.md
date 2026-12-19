@@ -15,14 +15,17 @@ Baixe `painel-debug-apk` nos artefatos da execução.
 3. No MacroDroid do celular que recebe as notificações do WhatsApp, crie uma macro
    com o gatilho **Notificação recebida** e uma ação de solicitação HTTP **POST**.
 4. Os celulares precisam estar na mesma rede Wi-Fi. Configure a URL copiada,
-   o cabeçalho `Authorization` copiado e `Content-Type: application/json`.
-5. No corpo JSON, envie `de` com o texto do título/remetente e `texto` com o
-   texto da notificação, usando os valores mágicos do gatilho de notificação do
-   MacroDroid. Exemplo do formato:
+   o cabeçalho `Authorization` copiado e `Content-Type: text/plain`.
+5. No corpo, insira o texto mágico do título/remetente, digite `|` e insira o
+   texto mágico da mensagem. Exemplo do formato:
 
-   ```json
-   {"de":"Nome do remetente","texto":"Conteúdo da mensagem"}
+   ```text
+   Nome do remetente|Conteúdo da mensagem
    ```
+
+O formato simples `text/plain` aceita aspas e quebras de linha na mensagem sem
+precisar escapar conteúdo dentro de JSON. O servidor também aceita o formato
+JSON para compatibilidade.
 
 O APK escuta na porta `8765`, autentica os envios com um token privado e mantém
 as notificações temporariamente em memória. A mensagem mais recente aparece

@@ -297,25 +297,36 @@ final class NotificationRelayServer {
                 return;
             }
 
-            JSONObject payload;
-            try {
-                payload = new JSONObject(new String(body, StandardCharsets.UTF_8));
-            } catch (JSONException error) {
-                sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid JSON\"}");
-                return;
-            }
+            String bodyText = new String(body, StandardCharsets.UTF_8);
+            String contentType = headers.get("content-type");
+            String sender;
+            String message;
+            if (contentType != null
+                    && contentType.toLowerCase(Locale.ROOT).startsWith("text/plain")) {
+                int separator = bodyText.indexOf('|');
+                sender = separator < 0 ? "WhatsApp" : bodyText.substring(0, separator).trim();
+                message = (separator < 0 ? bodyText : bodyText.substring(separator + 1)).trim();
+            } else {
+                JSONObject payload;
+                try {
+                    payload = new JSONObject(bodyText);
+                } catch (JSONException error) {
+                    sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid JSON\"}");
+                    return;
+                }
 
-            Object senderValue = payload.opt("de");
-            Object messageValue = payload.opt("texto");
-            if ((senderValue != null && !(senderValue instanceof String))
-                    || !(messageValue instanceof String)) {
-                sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid fields\"}");
-                return;
+                Object senderValue = payload.opt("de");
+                Object messageValue = payload.opt("texto");
+                if ((senderValue != null && !(senderValue instanceof String))
+                        || !(messageValue instanceof String)) {
+                    sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid fields\"}");
+                    return;
+                }
+                sender = senderValue instanceof String
+                        ? ((String) senderValue).trim()
+                        : "WhatsApp";
+                message = ((String) messageValue).trim();
             }
-            String sender = senderValue instanceof String
-                    ? ((String) senderValue).trim()
-                    : "WhatsApp";
-            String message = ((String) messageValue).trim();
             if (message.isEmpty()) {
                 sendResponse(output, 400, "Bad Request", "{\"error\":\"empty message\"}");
                 return;
