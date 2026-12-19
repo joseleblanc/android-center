@@ -20,8 +20,8 @@ const CFG = {
 
 const WMO = {0:['☀️','Céu limpo'],1:['🌤️','Poucas nuvens'],2:['⛅','Parcialmente nublado'],3:['☁️','Nublado'],
   45:['🌫️','Neblina'],48:['🌫️','Neblina'],51:['🌦️','Garoa fraca'],53:['🌦️','Garoa'],55:['🌧️','Garoa forte'],
-  61:['🌧️','Chuva fraca'],63:['🌧️','Chuva'],65:['🌧️','Chuva forte'],80:['🌦️','Pancadas de chuva'],81:['🌧️','Pancadas de chuva'],
-  82:['⛈️','Pancadas fortes'],95:['⛈️','Trovoadas'],96:['⛈️','Trovoada com granizo'],99:['⛈️','Trovoada com granizo']};
+  56:['🌧️','Garoa congelante'],57:['🌧️','Garoa congelante'],61:['🌧️','Chuva fraca'],63:['🌧️','Chuva'],65:['🌧️','Chuva forte'],80:['🌦️','Pancadas de chuva'],81:['🌧️','Pancadas de chuva'],
+  66:['🌧️','Chuva congelante'],67:['🌧️','Chuva congelante'],82:['⛈️','Pancadas fortes'],95:['⛈️','Trovoadas'],96:['⛈️','Trovoada com granizo'],99:['⛈️','Trovoada com granizo']};
 const wmo = c => WMO[c] || WMO[Object.keys(WMO).map(Number).filter(k=>k<=c).pop()] || ['❓','—'];
 const $ = id => document.getElementById(id);
 
@@ -40,7 +40,7 @@ async function clima(){
       `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m`+
       `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`+
       `&timezone=auto&forecast_days=5`;
-    const r = await (await fetch(u)).json();
+    const r = await buscar(u, 'json');
     const c = r.current, [ic,ds] = wmo(c.weather_code);
     $('icone').textContent = ic;
     $('temp').textContent = Math.round(c.temperature_2m)+'°';
@@ -65,6 +65,15 @@ async function clima(){
 
 // ===== NOTÍCIAS (RSS via rss2json, com plano B) =====
 const esc = s => String(s||'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+async function buscar(url, tipo){
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
+  try{
+    const r = await fetch(url, {signal: ctl.signal});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return tipo === 'json' ? await r.json() : await r.text();
+  } finally { clearTimeout(t); }
+}
+const okImg = u => okUrl(u).replace(/^http:\/\//i, 'https://');   // http dentro do app seria bloqueado
 const okUrl = u => /^https?:\/\//i.test(u||'') ? u : '';
 const imgDe = h => { const m = /<img[^>]+src=["']([^"']+)["']/i.exec(h||''); return m ? m[1] : ''; };
 const quando = d => {
@@ -76,21 +85,21 @@ const quando = d => {
 };
 async function lerFeed(f){
   try{
-    const r = await (await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(f.url))).json();
+    const r = await buscar('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(f.url), 'json');
     if(r.status==='ok') return r.items.slice(0,CFG.maxPorFeed).map(i=>({
       fonte:f.nome, titulo:i.title, link:okUrl(i.link),
       data:new Date((i.pubDate||'').replace(' ','T')+'Z'),
-      img:okUrl(i.thumbnail || (i.enclosure&&i.enclosure.link) || imgDe(i.content) || imgDe(i.description))
+      img:okImg(i.thumbnail || (i.enclosure&&i.enclosure.link) || imgDe(i.content) || imgDe(i.description))
     }));
   }catch(e){}
   try{
-    const t = await (await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(f.url))).text();
+    const t = await buscar('https://api.allorigins.win/raw?url='+encodeURIComponent(f.url), 'text');
     const x = new DOMParser().parseFromString(t,'text/xml');
     return [...x.querySelectorAll('item')].slice(0,CFG.maxPorFeed).map(i=>{
       const g = n => (i.querySelector(n)||{}).textContent;
       const mc = i.getElementsByTagName('media:content')[0] || i.querySelector('enclosure');
       return {fonte:f.nome, titulo:g('title'), link:okUrl(g('link')), data:new Date(g('pubDate')),
-        img:okUrl((mc&&mc.getAttribute('url')) || imgDe(g('description')))};
+        img:okImg((mc&&mc.getAttribute('url')) || imgDe(g('description')))};
     });
   }catch(e){ return []; }
 }
@@ -100,7 +109,13 @@ async function noticias(){
   for(let i=0;i<CFG.maxPorFeed;i++) grupos.forEach(g=>{
     const n=g[i]; if(n && n.titulo && !vistos.has(n.titulo)){vistos.add(n.titulo);lista.push(n);}
   });
-  if(!lista.length) return;
+  if(!lista.length){
+    if(!$('grade').querySelector('.card')){
+      $('trilho').innerHTML = '<span>Sem notícias no momento</span>';
+      $('grade').innerHTML = '<p>Sem notícias no momento. Nova tentativa em alguns minutos.</p>';
+    }
+    return;
+  }
   const tr = $('trilho');
   tr.innerHTML = lista.map(n=>`<span><i>${esc(n.fonte)}</i>${esc(n.titulo)}</span><s>◆</s>`).join('');
   tr.style.setProperty('--dur', Math.max(40, tr.scrollWidth/70)+'s');
@@ -146,6 +161,7 @@ function receber(payload){
   });
   naoLidas++; contador(); mostrarAviso();
 }
+window.receber = receber;   // o app Android chama window.receber(...)
 function conectarMqtt(){
   const c = CFG.mqtt;
   if(!c.url || typeof mqtt === 'undefined') return;
@@ -156,6 +172,7 @@ function conectarMqtt(){
   const estado = (on) => { $('ponto').classList.toggle('on', on); $('ponto').title = on ? 'Alertas conectados' : 'Alertas desconectados'; };
   cli.on('connect', () => { cli.subscribe(c.topico); estado(true); });
   cli.on('close', () => estado(false));
+  cli.on('error', () => estado(false));
   cli.on('message', (t, m) => receber(m.toString()));
 }
 

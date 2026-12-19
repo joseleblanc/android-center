@@ -16,10 +16,7 @@ android {
 
     sourceSets {
         main {
-            assets {
-                srcDirs = [rootProject.projectDir.parentFile]
-                include 'index.html', 'script.js', 'style.css'
-            }
+            assets.srcDir(layout.buildDirectory.dir('generated/webassets').get().asFile)
         }
     }
 
@@ -32,3 +29,12 @@ android {
 dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
 }
+
+// Copia só os arquivos da página (index/script/style) para os assets do app
+tasks.register('copyWebAssets', Copy) {
+    from(rootProject.projectDir.parentFile) {
+        include 'index.html', 'script.js', 'style.css'
+    }
+    into layout.buildDirectory.dir('generated/webassets')
+}
+tasks.matching { it.name == 'preBuild' || (it.name.startsWith('merge') && it.name.endsWith('Assets')) }.configureEach { dependsOn 'copyWebAssets' }
