@@ -177,13 +177,13 @@ public class MainActivity extends Activity {
         if (reloadPending) {
             reloadUpdatedPanel();
         }
+    }
 
-        @Override
-        public void onNewIntent(Intent intent) {
-            super.onNewIntent(intent);
-            setIntent(intent);
-            handleIncomingYoutubeIntent(intent);
-        }
+    @Override
+    public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingYoutubeIntent(intent);
     }
 
     @Override
