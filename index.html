@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Painel</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="tela">
+<main>
+  <section class="relogio">
+    <div class="hora" id="hora">--:--</div>
+    <div class="data" id="data"></div>
+    <div class="agora">
+      <div class="icone" id="icone">…</div>
+      <div>
+        <div class="temp" id="temp">--°</div>
+        <div class="desc" id="desc">Carregando</div>
+        <div class="local" id="local"></div>
+      </div>
+    </div>
+    <div class="detalhes" id="detalhes"></div>
+  </section>
+  <section>
+    <div class="dias" id="dias"></div>
+  </section>
+</main>
+<button class="dica" id="dica">Arraste para ver as notícias<span>⌄</span></button>
+<footer class="noticias">
+  <div class="selo">Notícias</div>
+  <div class="faixa"><div class="trilho" id="trilho"><span>Buscando notícias…</span></div></div>
+</footer>
+<div class="atualizado" id="atualizado"></div>
+<div class="ponto" id="ponto" title="Alertas desconectados"></div>
+<button class="zap" id="zap" hidden></button>
+<div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+</div>
+
+<section class="quadros" id="quadros">
+  <h2>Últimas notícias</h2>
+  <div class="grade" id="grade"><p>Buscando notícias…</p></div>
+</section>
+<button class="topo" id="topo" aria-label="Voltar ao painel">↑</button>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
