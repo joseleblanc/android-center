@@ -2,43 +2,63 @@ package com.painel.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
-import android.content.ComponentName;
-import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.Settings;
-import android.provider.Settings.Secure;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
-import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewClientCompat;
 
 import org.json.JSONObject;
 
-import java.lang.ref.WeakReference;
+import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
     private static final String ASSET_URL =
             "https://appassets.androidplatform.net/assets/index.html";
-    private static volatile WeakReference<MainActivity> activeActivity =
-            new WeakReference<>(null);
+    private static final int IMMERSIVE_FLAGS =
+            View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
 
     private WebView webView;
+    private NotificationRelayServer notificationServer;
+    private ScheduledExecutorService notificationPoller;
     private final ArrayDeque<String[]> pendingNotifications = new ArrayDeque<>();
+    private volatile boolean activityResumed;
+    private volatile int pollGeneration;
     private boolean pageReady;
-    private boolean permissionPromptShown;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        hideSystemUi();
+
+        notificationServer = new NotificationRelayServer(this, this::onServerStateChanged);
+        try {
+            notificationServer.start();
+        } catch (IOException error) {
+            Toast.makeText(this, "Não foi possível iniciar o servidor na porta 8765.",
+                    Toast.LENGTH_LONG).show();
+        }
 
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -53,25 +73,21 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClientCompat() {
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handlePanelUrl(request.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handlePanelUrl(Uri.parse(url));
+            }
+
+            @Override
             public WebResourceResponse shouldInterceptRequest(
                     WebView view,
                     WebResourceRequest request
             ) {
                 return assetLoader.shouldInterceptRequest(request.getUrl());
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                if ("appassets.androidplatform.net".equals(uri.getHost())) {
-                    return false;
-                }
-                // links de notícias abrem no navegador, sem tirar o painel da tela
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (ActivityNotFoundException ignored) {
-                }
-                return true;
             }
 
             @Override
@@ -84,6 +100,7 @@ public class MainActivity extends Activity {
                 super.onPageFinished(view, url);
                 if (url.startsWith(ASSET_URL)) {
                     pageReady = true;
+                    updateServerIndicator(notificationServer.isRunning());
                     flushPendingNotifications();
                 }
             }
@@ -91,43 +108,97 @@ public class MainActivity extends Activity {
 
         setContentView(webView);
         webView.loadUrl(ASSET_URL);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!getPreferences(MODE_PRIVATE).getBoolean("connection_config_shown", false)) {
+                getPreferences(MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("connection_config_shown", true)
+                        .apply();
+                showConnectionDialog();
+            }
+        }, 500);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        activeActivity = new WeakReference<>(this);
+        hideSystemUi();
+        activityResumed = true;
+        startNotificationPolling();
+    }
 
-        if (!permissionPromptShown && !hasNotificationAccess()) {
-            permissionPromptShown = true;
-            new AlertDialog.Builder(this)
-                    .setTitle("Ativar alertas do WhatsApp")
-                    .setMessage("Permita que o Painel acesse as notificações nas configurações do Android. O app filtra e exibe somente notificações do WhatsApp Web no Chrome.")
-                    .setPositiveButton("Abrir configurações", (dialog, which) ->
-                            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)))
-                    .setNegativeButton("Agora não", null)
-                    .show();
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            hideSystemUi();
         }
     }
 
     @Override
     protected void onPause() {
-        if (activeActivity.get() == this) {
-            activeActivity.clear();
-        }
+        activityResumed = false;
+        stopNotificationPolling();
         pendingNotifications.clear();
         super.onPause();
     }
 
-    public static void deliverWhatsAppNotification(String sender, String message) {
-        MainActivity activity = activeActivity.get();
-        if (activity == null) {
+    @Override
+    protected void onDestroy() {
+        stopNotificationPolling();
+        if (notificationServer != null) {
+            notificationServer.stop();
+        }
+        super.onDestroy();
+    }
+
+    private boolean handlePanelUrl(Uri uri) {
+        if ("painel".equals(uri.getScheme()) && "configuracao".equals(uri.getHost())) {
+            showConnectionDialog();
+            return true;
+        }
+        return false;
+    }
+
+    private void hideSystemUi() {
+        getWindow().getDecorView().setSystemUiVisibility(IMMERSIVE_FLAGS);
+    }
+
+    private void startNotificationPolling() {
+        if (notificationPoller != null || notificationServer == null) {
             return;
         }
 
-        activity.runOnUiThread(() -> {
-            if (activeActivity.get() == activity) {
-                activity.showWhatsAppNotification(sender, message);
+        long[] lastNotificationId = {notificationServer.getLatestId()};
+        int generation = ++pollGeneration;
+        notificationPoller = Executors.newSingleThreadScheduledExecutor();
+        notificationPoller.scheduleWithFixedDelay(() -> {
+            if (generation != pollGeneration || !activityResumed) {
+                return;
+            }
+            for (NotificationRelayServer.RelayNotification notification
+                    : notificationServer.getNotificationsAfter(lastNotificationId[0])) {
+                lastNotificationId[0] = notification.id;
+                dispatchNotification(
+                        generation,
+                        notification.sender,
+                        notification.message);
+            }
+        }, 0, 500, TimeUnit.MILLISECONDS);
+    }
+
+    private void stopNotificationPolling() {
+        if (notificationPoller != null) {
+            pollGeneration++;
+            notificationPoller.shutdownNow();
+            notificationPoller = null;
+        }
+    }
+
+    private void dispatchNotification(int generation, String sender, String message) {
+        runOnUiThread(() -> {
+            if (activityResumed && generation == pollGeneration) {
+                showWhatsAppNotification(sender, message);
             }
         });
     }
@@ -159,23 +230,55 @@ public class MainActivity extends Activity {
         }
     }
 
-    private boolean hasNotificationAccess() {
-        String enabledListeners = Secure.getString(
-                getContentResolver(),
-                "enabled_notification_listeners");
-        if (enabledListeners == null) {
-            return false;
-        }
+    private void onServerStateChanged(boolean running) {
+        runOnUiThread(() -> updateServerIndicator(running));
+    }
 
-        String listener = new ComponentName(
-                this,
-                WhatsAppNotificationListener.class).flattenToString();
-        for (String enabledListener : enabledListeners.split(":")) {
-            if (listener.equalsIgnoreCase(enabledListener)) {
-                return true;
-            }
+    private void updateServerIndicator(boolean running) {
+        if (webView != null && pageReady) {
+            webView.evaluateJavascript(
+                    "if (window.estadoServidor) window.estadoServidor(" + running + ");",
+                    null);
         }
-        return false;
+    }
+
+    private void showConnectionDialog() {
+        if (isFinishing() || notificationServer == null) {
+            return;
+        }
+        String endpoint = notificationServer.getEndpointText();
+        String token = notificationServer.getToken();
+        String details = "No MacroDroid, configure uma solicitação HTTP POST para:\n\n"
+                + endpoint
+                + "\n\nCabeçalho Authorization:\nBearer " + token
+                + "\n\nCabeçalho Content-Type:\napplication/json"
+                + "\n\nCorpo JSON:\n{\"de\":\"Nome\",\"texto\":\"Mensagem\"}"
+                + "\n\nMantenha o Painel aberto para receber e mostrar os alertas.";
+
+        new AlertDialog.Builder(this)
+                .setTitle(notificationServer.isRunning()
+                        ? "Servidor do painel ativo"
+                        : "Servidor do painel indisponível")
+                .setMessage(details)
+                .setPositiveButton("Copiar Authorization", (dialog, which) -> copyToClipboard(
+                        "Authorization",
+                        "Bearer " + token))
+                .setNeutralButton("Copiar endereço", (dialog, which) -> copyToClipboard(
+                        "Endereço do Painel",
+                        endpoint))
+                .setNegativeButton("Fechar", null)
+                .show();
+    }
+
+    private void copyToClipboard(String label, String value) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(
+                Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "Não foi possível copiar.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value));
+        Toast.makeText(this, "Copiado.", Toast.LENGTH_SHORT).show();
     }
 
     @Override

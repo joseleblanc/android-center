@@ -24,6 +24,14 @@ const WMO = {0:['☀️','Céu limpo'],1:['🌤️','Poucas nuvens'],2:['⛅','P
   66:['🌧️','Chuva congelante'],67:['🌧️','Chuva congelante'],82:['⛈️','Pancadas fortes'],95:['⛈️','Trovoadas'],96:['⛈️','Trovoada com granizo'],99:['⛈️','Trovoada com granizo']};
 const wmo = c => WMO[c] || WMO[Object.keys(WMO).map(Number).filter(k=>k<=c).pop()] || ['❓','—'];
 const $ = id => document.getElementById(id);
+let servidorConectado = false, mqttConectado = false;
+function atualizarEstadoAlertas(){
+  const on = servidorConectado || mqttConectado;
+  $('ponto').classList.toggle('on', on);
+  $('ponto').title = mqttConectado ? 'Alertas MQTT conectados' :
+    servidorConectado ? 'Servidor conectado' : 'Alertas desconectados';
+}
+window.estadoServidor = on => { servidorConectado = on; atualizarEstadoAlertas(); };
 
 // ===== RELÓGIO =====
 function relogio(){
@@ -128,6 +136,7 @@ async function noticias(){
 // ===== NAVEGAÇÃO ENTRE PAINEL E QUADROS =====
 $('dica').onclick = () => $('quadros').scrollIntoView({behavior:'smooth'});
 $('topo').onclick = () => scrollTo({top:0,behavior:'smooth'});
+$('configuracao').onclick = () => { location.href = 'painel://configuracao'; };
 addEventListener('scroll', () => $('topo').classList.toggle('on', scrollY > innerHeight/2), {passive:true});
 
 // ===== ALERTAS DO WHATSAPP (MQTT) =====
@@ -169,7 +178,7 @@ function conectarMqtt(){
     username: c.usuario || undefined, password: c.senha || undefined,
     clientId: 'painel-' + Math.random().toString(16).slice(2,8), reconnectPeriod: 5000
   });
-  const estado = (on) => { $('ponto').classList.toggle('on', on); $('ponto').title = on ? 'Alertas conectados' : 'Alertas desconectados'; };
+  const estado = on => { mqttConectado = on; atualizarEstadoAlertas(); };
   cli.on('connect', () => { cli.subscribe(c.topico); estado(true); });
   cli.on('close', () => estado(false));
   cli.on('error', () => estado(false));

@@ -1,0 +1,418 @@
+package com.painel.android;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Base64;
+import android.util.Log;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.SocketException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+final class NotificationRelayServer {
+    private static final String TAG = "PainelServer";
+    private static final int PORT = 8765;
+    private static final int MAX_REQUEST_BYTES = 8192;
+    private static final int MAX_HEADER_BYTES = 16384;
+    private static final int MAX_NOTIFICATIONS = 200;
+    private static final String PATH = "/api/whatsapp";
+    private static final String PREFS_NAME = "notification_relay";
+    private static final String TOKEN_KEY = "api_token";
+
+    interface StateListener {
+        void onStateChanged(boolean running);
+    }
+
+    static final class RelayNotification {
+        final long id;
+        final String sender;
+        final String message;
+
+        RelayNotification(long id, String sender, String message) {
+            this.id = id;
+            this.sender = sender;
+            this.message = message;
+        }
+    }
+
+    private final Context appContext;
+    private final StateListener stateListener;
+    private final String token;
+    private final ArrayDeque<RelayNotification> notifications = new ArrayDeque<>();
+    private final Object notificationsLock = new Object();
+    private long nextNotificationId = 1;
+    private volatile boolean running;
+    private ServerSocket serverSocket;
+    private ThreadPoolExecutor requestExecutor;
+    private Thread acceptThread;
+
+    NotificationRelayServer(Context context, StateListener stateListener) {
+        appContext = context.getApplicationContext();
+        this.stateListener = stateListener;
+        token = loadOrCreateToken();
+    }
+
+    synchronized void start() throws IOException {
+        if (running) {
+            return;
+        }
+
+        ServerSocket socket = new ServerSocket();
+        socket.setReuseAddress(true);
+        socket.bind(new InetSocketAddress("0.0.0.0", PORT), 32);
+        serverSocket = socket;
+        requestExecutor = new ThreadPoolExecutor(
+                2,
+                4,
+                30,
+                TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(32),
+                runnable -> {
+                    Thread thread = new Thread(runnable, "PainelHttpRequest");
+                    thread.setDaemon(true);
+                    return thread;
+                },
+                new ThreadPoolExecutor.AbortPolicy());
+        running = true;
+        ThreadPoolExecutor executor = requestExecutor;
+        acceptThread = new Thread(
+                () -> acceptConnections(socket, executor),
+                "PainelHttpServer");
+        acceptThread.setDaemon(true);
+        acceptThread.start();
+        stateListener.onStateChanged(true);
+    }
+
+    synchronized void stop() {
+        running = false;
+        if (serverSocket != null) {
+            try {
+                serverSocket.close();
+            } catch (IOException error) {
+                Log.w(TAG, "Could not close the notification server socket", error);
+            }
+            serverSocket = null;
+        }
+        if (requestExecutor != null) {
+            requestExecutor.shutdownNow();
+            requestExecutor = null;
+        }
+        stateListener.onStateChanged(false);
+    }
+
+    boolean isRunning() {
+        return running;
+    }
+
+    String getToken() {
+        return token;
+    }
+
+    long getLatestId() {
+        synchronized (notificationsLock) {
+            return nextNotificationId - 1;
+        }
+    }
+
+    List<RelayNotification> getNotificationsAfter(long id) {
+        List<RelayNotification> result = new ArrayList<>();
+        synchronized (notificationsLock) {
+            for (RelayNotification notification : notifications) {
+                if (notification.id > id) {
+                    result.add(notification);
+                }
+            }
+        }
+        return result;
+    }
+
+    String getEndpointText() {
+        List<String> addresses = new ArrayList<>();
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces != null && interfaces.hasMoreElements()) {
+                NetworkInterface networkInterface = interfaces.nextElement();
+                if (!networkInterface.isUp() || networkInterface.isLoopback()) {
+                    continue;
+                }
+                Enumeration<InetAddress> interfaceAddresses =
+                        networkInterface.getInetAddresses();
+                while (interfaceAddresses.hasMoreElements()) {
+                    InetAddress address = interfaceAddresses.nextElement();
+                    if (address instanceof Inet4Address
+                            && address.isSiteLocalAddress()
+                            && !address.isLoopbackAddress()
+                            && !address.getHostAddress().startsWith("169.254.")) {
+                        addresses.add("http://" + address.getHostAddress()
+                                + ":" + PORT + PATH);
+                    }
+                }
+            }
+        } catch (SocketException error) {
+            Log.w(TAG, "Could not list local network addresses", error);
+        }
+
+        Collections.sort(addresses);
+        if (addresses.isEmpty()) {
+            return "http://IP_DO_SERVIDOR:" + PORT + PATH
+                    + "\nConecte este celular ao Wi-Fi para ver o endereço.";
+        }
+        StringBuilder result = new StringBuilder();
+        for (String address : addresses) {
+            if (result.length() > 0) {
+                result.append('\n');
+            }
+            result.append(address);
+        }
+        return result.toString();
+    }
+
+    private String loadOrCreateToken() {
+        SharedPreferences preferences = appContext.getSharedPreferences(
+                PREFS_NAME,
+                Context.MODE_PRIVATE);
+        String storedToken = preferences.getString(TOKEN_KEY, null);
+        if (storedToken != null && storedToken.length() >= 40) {
+            return storedToken;
+        }
+
+        byte[] secret = new byte[32];
+        new SecureRandom().nextBytes(secret);
+        String generatedToken = Base64.encodeToString(
+                secret,
+                Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+        preferences.edit().putString(TOKEN_KEY, generatedToken).apply();
+        return generatedToken;
+    }
+
+    private void acceptConnections(ServerSocket socket, ThreadPoolExecutor executor) {
+        while (running) {
+            try {
+                Socket client = socket.accept();
+                client.setSoTimeout(5000);
+                try {
+                    executor.execute(() -> handleConnection(client));
+                } catch (RejectedExecutionException error) {
+                    try {
+                        client.close();
+                    } catch (IOException closeError) {
+                        Log.w(TAG, "Could not close a rejected connection", closeError);
+                    }
+                }
+            } catch (IOException error) {
+                if (running) {
+                    Log.e(TAG, "Could not accept a notification request", error);
+                }
+            }
+        }
+    }
+
+    private void handleConnection(Socket client) {
+        try (Socket socket = client;
+                BufferedInputStream input = new BufferedInputStream(socket.getInputStream());
+                BufferedOutputStream output = new BufferedOutputStream(socket.getOutputStream())) {
+            String requestLine = readLine(input, 4096);
+            if (requestLine == null || requestLine.isEmpty()) {
+                sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid request\"}");
+                return;
+            }
+
+            String[] requestParts = requestLine.split(" ", 3);
+            if (requestParts.length != 3
+                    || !("HTTP/1.0".equals(requestParts[2])
+                    || "HTTP/1.1".equals(requestParts[2]))) {
+                sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid request\"}");
+                return;
+            }
+
+            Map<String, String> headers = readHeaders(input);
+            if (headers == null) {
+                sendResponse(output, 431, "Request Header Fields Too Large",
+                        "{\"error\":\"headers too large\"}");
+                return;
+            }
+            if (!"POST".equals(requestParts[0]) || !PATH.equals(requestParts[1])) {
+                sendResponse(output, 404, "Not Found", "{\"error\":\"not found\"}");
+                return;
+            }
+
+            String authorization = headers.get("authorization");
+            String expectedAuthorization = "Bearer " + token;
+            if (authorization == null
+                    || !MessageDigest.isEqual(
+                    authorization.getBytes(StandardCharsets.UTF_8),
+                    expectedAuthorization.getBytes(StandardCharsets.UTF_8))) {
+                sendResponse(output, 401, "Unauthorized", "{\"error\":\"unauthorized\"}");
+                return;
+            }
+
+            String transferEncoding = headers.get("transfer-encoding");
+            if (transferEncoding != null) {
+                sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid body\"}");
+                return;
+            }
+
+            int contentLength;
+            try {
+                contentLength = Integer.parseInt(headers.get("content-length"));
+            } catch (NumberFormatException | NullPointerException error) {
+                sendResponse(output, 411, "Length Required", "{\"error\":\"length required\"}");
+                return;
+            }
+            if (contentLength <= 0 || contentLength > MAX_REQUEST_BYTES) {
+                sendResponse(output, 413, "Payload Too Large", "{\"error\":\"invalid size\"}");
+                return;
+            }
+
+            byte[] body = readBody(input, contentLength);
+            if (body == null) {
+                sendResponse(output, 400, "Bad Request", "{\"error\":\"incomplete body\"}");
+                return;
+            }
+
+            JSONObject payload;
+            try {
+                payload = new JSONObject(new String(body, StandardCharsets.UTF_8));
+            } catch (JSONException error) {
+                sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid JSON\"}");
+                return;
+            }
+
+            Object senderValue = payload.opt("de");
+            Object messageValue = payload.opt("texto");
+            if ((senderValue != null && !(senderValue instanceof String))
+                    || !(messageValue instanceof String)) {
+                sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid fields\"}");
+                return;
+            }
+            String sender = senderValue instanceof String
+                    ? ((String) senderValue).trim()
+                    : "WhatsApp";
+            String message = ((String) messageValue).trim();
+            if (message.isEmpty()) {
+                sendResponse(output, 400, "Bad Request", "{\"error\":\"empty message\"}");
+                return;
+            }
+            sender = sender.isEmpty() ? "WhatsApp" : sender.substring(0, Math.min(60, sender.length()));
+            message = message.substring(0, Math.min(200, message.length()));
+
+            long notificationId = addNotification(sender, message);
+            sendResponse(output, 202, "Accepted", "{\"id\":" + notificationId + "}");
+        } catch (IOException error) {
+            Log.w(TAG, "Could not process notification request", error);
+        }
+    }
+
+    private Map<String, String> readHeaders(InputStream input) throws IOException {
+        Map<String, String> headers = new HashMap<>();
+        int totalBytes = 0;
+        while (true) {
+            String line = readLine(input, MAX_HEADER_BYTES);
+            if (line == null) {
+                return null;
+            }
+            totalBytes += line.length() + 2;
+            if (totalBytes > MAX_HEADER_BYTES) {
+                return null;
+            }
+            if (line.isEmpty()) {
+                return headers;
+            }
+
+            int separator = line.indexOf(':');
+            if (separator <= 0) {
+                throw new IOException("Malformed HTTP header");
+            }
+            String name = line.substring(0, separator).trim().toLowerCase(Locale.ROOT);
+            String value = line.substring(separator + 1).trim();
+            headers.put(name, value);
+        }
+    }
+
+    private String readLine(InputStream input, int maxBytes) throws IOException {
+        ByteArrayOutputStream line = new ByteArrayOutputStream();
+        int value;
+        while ((value = input.read()) != -1) {
+            if (value == '\n') {
+                byte[] bytes = line.toByteArray();
+                int length = bytes.length > 0 && bytes[bytes.length - 1] == '\r'
+                        ? bytes.length - 1
+                        : bytes.length;
+                return new String(bytes, 0, length, StandardCharsets.US_ASCII);
+            }
+            if (line.size() >= maxBytes) {
+                return null;
+            }
+            line.write(value);
+        }
+        return line.size() == 0 ? null : line.toString(StandardCharsets.US_ASCII.name());
+    }
+
+    private byte[] readBody(InputStream input, int contentLength) throws IOException {
+        byte[] body = new byte[contentLength];
+        int offset = 0;
+        while (offset < contentLength) {
+            int bytesRead = input.read(body, offset, contentLength - offset);
+            if (bytesRead == -1) {
+                return null;
+            }
+            offset += bytesRead;
+        }
+        return body;
+    }
+
+    private long addNotification(String sender, String message) {
+        synchronized (notificationsLock) {
+            long id = nextNotificationId++;
+            if (notifications.size() == MAX_NOTIFICATIONS) {
+                notifications.removeFirst();
+            }
+            notifications.addLast(new RelayNotification(id, sender, message));
+            return id;
+        }
+    }
+
+    private void sendResponse(
+            BufferedOutputStream output,
+            int status,
+            String reason,
+            String body
+    ) throws IOException {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        String headers = "HTTP/1.1 " + status + " " + reason + "\r\n"
+                + "Content-Type: application/json; charset=utf-8\r\n"
+                + "Cache-Control: no-store\r\n"
+                + "Connection: close\r\n"
+                + "Content-Length: " + bytes.length + "\r\n\r\n";
+        output.write(headers.getBytes(StandardCharsets.US_ASCII));
+        output.write(bytes);
+        output.flush();
+    }
+}

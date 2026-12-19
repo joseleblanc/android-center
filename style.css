@@ -39,6 +39,7 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
 @keyframes rolar{to{transform:translateX(-100%)}}
 @media (prefers-reduced-motion:reduce){.trilho{animation-duration:400s}}
 .atualizado{position:absolute;top:calc(8px + env(safe-area-inset-top));right:12px;font-size:12px;color:var(--suave)}
+.configuracao{position:absolute;top:calc(28px + env(safe-area-inset-top));right:12px;background:var(--fundo2);border:1px solid #2a4254;border-radius:4px;color:var(--areia);font:inherit;font-size:12px;padding:4px 8px;cursor:pointer}
 .dica{background:none;border:0;color:var(--suave);font:inherit;font-size:clamp(13px,1.8vw,18px);padding:6px 0 10px;cursor:pointer;text-align:center}
 .dica span{display:block;font-size:1.8em;line-height:.6;animation:quica 2s ease-in-out infinite}
 @keyframes quica{50%{transform:translateY(5px)}}
