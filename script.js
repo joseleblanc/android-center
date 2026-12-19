@@ -13,8 +13,7 @@ const CFG = {
     url: '',                      // ex.: 'ws://192.168.0.10:8083/mqtt' ou 'wss://seu-emqx:8084/mqtt'
     usuario: '', senha: '',
     topico: 'painel/whatsapp',
-    mostrarTexto: true,           // false = mostra só "Nova mensagem" (mais privacidade)
-    avisoSeg: 8                   // tempo do balão na tela
+    mostrarTexto: true            // false = mostra só "Nova mensagem" (mais privacidade)
   }
 };
 
@@ -140,22 +139,16 @@ $('configuracao').onclick = () => { location.href = 'painel://configuracao'; };
 addEventListener('scroll', () => $('topo').classList.toggle('on', scrollY > innerHeight/2), {passive:true});
 
 // ===== ALERTAS DO WHATSAPP (MQTT) =====
-const fila = []; let mostrando = false, naoLidas = 0;
+let naoLidas = 0;
 function contador(){
   $('zap').hidden = !naoLidas;
   $('zap').textContent = '💬 ' + naoLidas;
 }
 $('zap').onclick = () => { naoLidas = 0; contador(); };
-function mostrarAviso(){
-  if(mostrando || !fila.length) return;
-  mostrando = true;
-  const m = fila.shift(), el = $('aviso');
-  el.innerHTML = `<b>${esc(m.de)}</b><span>${esc(m.texto)}</span>`;
-  el.classList.add('on');
-  setTimeout(() => {
-    el.classList.remove('on');
-    setTimeout(() => { mostrando = false; mostrarAviso(); }, 400);
-  }, CFG.mqtt.avisoSeg * 1000);
+function mostrarAviso(m){
+  $('mensagemDe').textContent = m.de;
+  $('mensagemTexto').textContent = m.texto;
+  $('mensagens').hidden = false;
 }
 function receber(payload){
   let d;
@@ -164,11 +157,11 @@ function receber(payload){
     const i = payload.indexOf('|');
     d = i < 0 ? {texto:payload} : {de:payload.slice(0,i), texto:payload.slice(i+1)};
   }
-  fila.push({
+  const m = {
     de: String(d.de || 'WhatsApp').slice(0,60),
     texto: CFG.mqtt.mostrarTexto ? String(d.texto || '').slice(0,200) : 'Nova mensagem'
-  });
-  naoLidas++; contador(); mostrarAviso();
+  };
+  naoLidas++; contador(); mostrarAviso(m);
 }
 window.receber = receber;   // o app Android chama window.receber(...)
 function conectarMqtt(){

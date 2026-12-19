@@ -25,6 +25,7 @@ Baixe `painel-debug-apk` nos artefatos da execução.
    ```
 
 O APK escuta na porta `8765`, autentica os envios com um token privado e mantém
-as notificações temporariamente em memória. O painel precisa estar aberto para
-exibir os alertas; o servidor para quando o app é encerrado ou o Android encerra
-seu processo. A rede Wi-Fi deve permitir comunicação entre os dispositivos.
+as notificações temporariamente em memória. A mensagem mais recente aparece
+abaixo da previsão semanal e permanece até a chegada da próxima. O painel precisa
+estar aberto para exibir os alertas; o servidor para quando o app é encerrado ou
+o Android encerra seu processo. A rede Wi-Fi deve permitir comunicação entre os dispositivos.

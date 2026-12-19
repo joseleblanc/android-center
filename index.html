@@ -23,8 +23,20 @@
     </div>
     <div class="detalhes" id="detalhes"></div>
   </section>
-  <section>
+  <section class="previsao">
+    <div class="controles-painel">
+      <div class="atualizado" id="atualizado"></div>
+      <div class="ponto" id="ponto" title="Alertas desconectados"></div>
+      <button class="zap" id="zap" hidden></button>
+      <button class="configuracao" id="configuracao" aria-label="Configurar conexão do MacroDroid">Conexão</button>
+    </div>
     <div class="dias" id="dias"></div>
+    <div class="mensagens" id="mensagens" hidden aria-live="polite">
+      <div class="mensagem">
+        <div class="mensagem-cabecalho">WhatsApp · <b id="mensagemDe"></b></div>
+        <div class="mensagem-texto" id="mensagemTexto"></div>
+      </div>
+    </div>
   </section>
 </main>
 <button class="dica" id="dica">Arraste para ver as notícias<span>⌄</span></button>
@@ -32,11 +44,6 @@
   <div class="selo">Notícias</div>
   <div class="faixa"><div class="trilho" id="trilho"><span>Buscando notícias…</span></div></div>
 </footer>
-<div class="atualizado" id="atualizado"></div>
-<button class="configuracao" id="configuracao" aria-label="Configurar conexão do MacroDroid">Conexão</button>
-<div class="ponto" id="ponto" title="Alertas desconectados"></div>
-<button class="zap" id="zap" hidden></button>
-<div class="aviso" id="aviso" role="status" aria-live="polite"></div>
 </div>
 
 <section class="quadros" id="quadros">

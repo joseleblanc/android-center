@@ -28,6 +28,13 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
 .dia .max{font-family:var(--titulo);font-weight:700;font-size:clamp(20px,3vw,36px)}
 .dia .min{color:var(--suave);font-size:clamp(13px,1.8vw,20px)}
 .dia .chuva{color:var(--espuma);font-size:clamp(12px,1.6vw,18px)}
+.mensagens{margin-top:clamp(12px,2vh,20px)}
+.mensagens[hidden]{display:none}
+.mensagem{padding:10px 12px;background:var(--fundo2);border-left:4px solid var(--espuma);border-radius:4px}
+.mensagem-cabecalho{font-family:var(--titulo);font-weight:700;font-size:clamp(17px,2.2vw,24px);color:var(--espuma);margin-bottom:4px}
+.mensagem-cabecalho b{color:var(--areia)}
+.mensagem-texto{font-size:clamp(15px,1.9vw,20px);line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere;max-height:clamp(48px,14vh,130px);overflow-y:auto}
+.controles-painel{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:26px;margin-bottom:2px}
 
 .noticias{background:var(--fundo2);border-top:2px solid var(--sol);display:flex;align-items:center;height:clamp(54px,9vh,88px);overflow:hidden}
 .noticias .selo{flex:none;font-family:var(--titulo);font-weight:700;font-size:clamp(18px,2.6vw,30px);background:var(--sol);color:var(--mar);height:100%;display:flex;align-items:center;padding:0 clamp(12px,2vw,28px)}
@@ -38,8 +45,8 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
 .trilho s{text-decoration:none;color:var(--sol);margin-right:.6em}
 @keyframes rolar{to{transform:translateX(-100%)}}
 @media (prefers-reduced-motion:reduce){.trilho{animation-duration:400s}}
-.atualizado{position:absolute;top:calc(8px + env(safe-area-inset-top));right:12px;font-size:12px;color:var(--suave)}
-.configuracao{position:absolute;top:calc(28px + env(safe-area-inset-top));right:12px;background:var(--fundo2);border:1px solid #2a4254;border-radius:4px;color:var(--areia);font:inherit;font-size:12px;padding:4px 8px;cursor:pointer}
+.atualizado{margin-right:auto;font-size:12px;color:var(--suave)}
+.configuracao{position:static;background:var(--fundo2);border:1px solid #2a4254;border-radius:4px;color:var(--areia);font:inherit;font-size:12px;padding:4px 8px;cursor:pointer}
 .dica{background:none;border:0;color:var(--suave);font:inherit;font-size:clamp(13px,1.8vw,18px);padding:6px 0 10px;cursor:pointer;text-align:center}
 .dica span{display:block;font-size:1.8em;line-height:.6;animation:quica 2s ease-in-out infinite}
 @keyframes quica{50%{transform:translateY(5px)}}
@@ -61,11 +68,34 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
 .topo.on{display:block}
 
 /* alertas do WhatsApp */
-.ponto{position:absolute;left:12px;top:calc(14px + env(safe-area-inset-top));width:10px;height:10px;border-radius:50%;background:#55697a}
+.ponto{flex:none;width:10px;height:10px;border-radius:50%;background:#55697a}
 .ponto.on{background:var(--espuma)}
-.zap{position:absolute;left:30px;top:calc(8px + env(safe-area-inset-top));background:var(--espuma);color:var(--mar);border:0;border-radius:20px;padding:4px 12px;font:inherit;font-weight:500;cursor:pointer}
+.zap{position:static;background:var(--espuma);color:var(--mar);border:0;border-radius:20px;padding:4px 12px;font:inherit;font-weight:500;cursor:pointer}
 .zap[hidden]{display:none}
-.aviso{position:absolute;z-index:5;left:50%;top:calc(16px + env(safe-area-inset-top));width:min(92%,640px);transform:translate(-50%,-180%);background:var(--areia);color:var(--mar);border-left:6px solid var(--espuma);border-radius:6px;padding:12px 16px;box-shadow:0 8px 30px rgba(0,0,0,.45);transition:transform .35s ease}
-.aviso.on{transform:translate(-50%,0)}
-.aviso b{display:block;font-family:var(--titulo);font-size:clamp(20px,3vw,30px)}
-.aviso span{font-size:clamp(15px,2.2vw,22px)}
+
+@media (orientation:landscape) and (max-height:600px){
+  main{padding:14px 28px;gap:clamp(20px,4vw,36px)}
+  .relogio .hora{font-size:clamp(82px,25vh,125px)}
+  .relogio .data{font-size:clamp(15px,3.8vh,20px);margin-top:.25em}
+  .agora{gap:12px;margin-top:clamp(10px,2.5vh,16px)}
+  .agora .icone,.agora .temp{font-size:clamp(54px,18vh,76px)}
+  .agora .desc{font-size:clamp(15px,3.8vh,20px)}
+  .agora .local{font-size:clamp(13px,3vh,16px)}
+  .detalhes{gap:5px 16px;margin-top:8px;font-size:clamp(12px,3vh,16px)}
+  .dias{margin-top:clamp(10px,2vh,14px)}
+  .dia{padding:8px 4px 0}
+  .dia .nome{font-size:clamp(12px,3.2vh,17px)}
+  .dia .ic{font-size:clamp(24px,8vh,36px);margin:4px 0}
+  .dia .max{font-size:clamp(19px,5.5vh,26px)}
+  .dia .min,.dia .chuva{font-size:clamp(11px,3vh,15px)}
+  .mensagens{margin-top:10px}
+  .mensagem{padding:8px 12px}
+  .mensagem-cabecalho{font-size:clamp(16px,3.8vh,21px);margin-bottom:3px}
+  .mensagem-texto{font-size:clamp(14px,3.5vh,18px);max-height:10vh}
+  .controles-painel{min-height:26px;gap:8px}
+  .atualizado{font-size:clamp(10px,2.8vh,13px)}
+  .configuracao{font-size:clamp(11px,3vh,14px);padding:4px 8px}
+  .zap{font-size:clamp(11px,2.8vh,13px);padding:4px 10px}
+  .dica{padding:4px 0 8px;font-size:clamp(12px,3.2vh,16px)}
+  .dica span{display:inline;margin-left:5px;animation:none}
+}
