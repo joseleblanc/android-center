@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.View;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -22,8 +23,12 @@ import androidx.webkit.WebViewClientCompat;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -46,13 +51,25 @@ public class MainActivity extends Activity {
     private volatile boolean activityResumed;
     private volatile int pollGeneration;
     private boolean pageReady;
+    private boolean reloadPending;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         hideSystemUi();
 
-        notificationServer = new NotificationRelayServer(this, this::onServerStateChanged);
+        notificationServer = new NotificationRelayServer(this,
+                new NotificationRelayServer.StateListener() {
+                    @Override
+                    public void onStateChanged(boolean running) {
+                        onServerStateChanged(running);
+                    }
+
+                    @Override
+                    public void onWebAssetsUpdated() {
+                        runOnUiThread(() -> MainActivity.this.onWebAssetsUpdated());
+                    }
+                });
         try {
             notificationServer.start();
         } catch (IOException error) {
@@ -60,8 +77,31 @@ public class MainActivity extends Activity {
                     Toast.LENGTH_LONG).show();
         }
 
+        WebViewAssetLoader.AssetsPathHandler bundledAssets =
+                new WebViewAssetLoader.AssetsPathHandler(this);
+        File updatedAssetsDirectory = new File(getFilesDir(), "web-assets");
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/assets/", path -> {
+                    if (isOverridableAsset(path)) {
+                        File updatedAsset = new File(updatedAssetsDirectory, path);
+                        if (updatedAsset.isFile()) {
+                            try {
+                                WebResourceResponse response = new WebResourceResponse(
+                                        getAssetMimeType(path),
+                                        "UTF-8",
+                                        new FileInputStream(updatedAsset));
+                                Map<String, String> headers = new HashMap<>();
+                                headers.put("Cache-Control", "no-store");
+                                response.setResponseHeaders(headers);
+                                return response;
+                            } catch (IOException error) {
+                                Log.e("PainelWebView", "Could not read updated web asset", error);
+                                return null;
+                            }
+                        }
+                    }
+                    return bundledAssets.handle(path);
+                })
                 .build();
 
         webView = new WebView(this);
@@ -125,6 +165,9 @@ public class MainActivity extends Activity {
         hideSystemUi();
         activityResumed = true;
         startNotificationPolling();
+        if (reloadPending) {
+            reloadUpdatedPanel();
+        }
     }
 
     @Override
@@ -158,6 +201,38 @@ public class MainActivity extends Activity {
             return true;
         }
         return false;
+    }
+
+    private boolean isOverridableAsset(String path) {
+        return "index.html".equals(path)
+                || "script.js".equals(path)
+                || "style.css".equals(path);
+    }
+
+    private String getAssetMimeType(String path) {
+        if ("index.html".equals(path)) {
+            return "text/html";
+        }
+        if ("script.js".equals(path)) {
+            return "application/javascript";
+        }
+        return "text/css";
+    }
+
+    private void onWebAssetsUpdated() {
+        reloadPending = true;
+        if (activityResumed) {
+            reloadUpdatedPanel();
+        }
+    }
+
+    private void reloadUpdatedPanel() {
+        if (webView == null) {
+            return;
+        }
+        reloadPending = false;
+        pageReady = false;
+        webView.loadUrl(ASSET_URL);
     }
 
     private void hideSystemUi() {
@@ -253,7 +328,10 @@ public class MainActivity extends Activity {
                 + "\n\nCabeçalho Authorization:\nBearer " + token
                 + "\n\nCabeçalho Content-Type:\napplication/json"
                 + "\n\nCorpo JSON:\n{\"de\":\"Nome\",\"texto\":\"Mensagem\"}"
-                + "\n\nMantenha o Painel aberto para receber e mostrar os alertas.";
+                + "\n\nPara atualizar os arquivos do painel pelo PC, use este mesmo endereço "
+                + "no atualizador e ele trocará /api/whatsapp por /api/update. Use o mesmo "
+                + "Authorization."
+                + "\n\nMantenha o Painel aberto para receber alertas e atualizações.";
 
         new AlertDialog.Builder(this)
                 .setTitle(notificationServer.isRunning()

@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="carrossel-telas" id="carrosselTelas">
+<section class="pagina pagina-inicio">
 <div class="tela">
 <main>
   <section class="relogio">
@@ -22,6 +24,12 @@
       </div>
     </div>
     <div class="detalhes" id="detalhes"></div>
+    <div class="dados-ambientais" id="dadosAmbientais" aria-live="polite">
+      <span>UV agora <b id="uvAgora">--</b> · máx. <b id="uvMaximo">--</b></span>
+      <span>Nascer do sol <b id="nascerSol">--:--</b></span>
+      <span>Pôr do sol <b id="porSol">--:--</b></span>
+      <span class="qualidade-ar" id="qualidadeAr">Ar: carregando…</span>
+    </div>
   </section>
   <section class="previsao">
     <div class="controles-painel">
@@ -39,11 +47,98 @@
     </div>
   </section>
 </main>
-<button class="dica" id="dica">Arraste para ver as notícias<span>⌄</span></button>
+<div class="acoes-inicio">
+  <button class="dica" id="dica">Arraste para ver as notícias<span>⌄</span></button>
+  <nav class="indicadores-tela" aria-label="Telas do painel">
+    <button class="indicador-tela ativo" type="button" data-tela="0" aria-label="Painel principal" aria-current="page"></button>
+    <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
+    <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
+  </nav>
+</div>
 <footer class="noticias">
   <div class="selo">Notícias</div>
   <div class="faixa"><div class="trilho" id="trilho"><span>Buscando notícias…</span></div></div>
 </footer>
+</div>
+</section>
+
+<section class="pagina pagina-extra pagina-moedas" aria-labelledby="tituloMoedas">
+  <header class="cabecalho-pagina">
+    <div>
+      <h1 id="tituloMoedas">Cotações</h1>
+      <p>Valores de referência em reais</p>
+    </div>
+    <span class="arraste-lateral">Arraste para o lado</span>
+  </header>
+  <main class="conteudo-pagina">
+    <fieldset class="seletor-moedas">
+      <legend>Escolha uma moeda</legend>
+      <div class="opcoes-moedas" id="opcoesMoedas"></div>
+    </fieldset>
+    <div class="linha-cotacoes">
+      <p id="statusCotacoes" role="status">Selecione uma moeda para consultar.</p>
+      <button id="atualizarCotacoes" type="button">Atualizar</button>
+    </div>
+    <div class="lista-cotacoes" id="listaCotacoes"></div>
+    <p class="rotulo-grafico">Variação nos últimos 30 dias</p>
+    <div class="grafico-cotacoes" id="graficoCotacoes"></div>
+  </main>
+  <nav class="indicadores-tela" aria-label="Telas do painel">
+    <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
+    <button class="indicador-tela ativo" type="button" data-tela="1" aria-label="Cotações" aria-current="page"></button>
+    <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
+  </nav>
+</section>
+
+<section class="pagina pagina-extra pagina-calendario" aria-labelledby="tituloCalendario">
+  <header class="cabecalho-pagina">
+    <div>
+      <h1 id="tituloCalendario">Calendário</h1>
+      <p>Seus próximos eventos</p>
+    </div>
+    <button id="adicionarEvento" class="botao-principal" type="button">+ Adicionar evento</button>
+  </header>
+  <main class="conteudo-pagina">
+    <div class="navegacao-mes">
+      <button id="mesAnterior" class="botao-mes" type="button" aria-label="Mês anterior">‹</button>
+      <h2 id="mesAtual"></h2>
+      <button id="mesSeguinte" class="botao-mes" type="button" aria-label="Próximo mês">›</button>
+    </div>
+    <div class="dias-semana" aria-hidden="true">
+      <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+    </div>
+    <div class="grade-calendario" id="gradeCalendario"></div>
+    <p id="dataSelecionada" class="data-selecionada"></p>
+    <form class="formulario-evento" id="formularioEvento" hidden>
+      <label>
+        Evento
+        <input id="eventoTitulo" name="titulo" type="text" maxlength="80" required placeholder="Ex.: Consulta médica">
+      </label>
+      <div class="campos-data">
+        <label>
+          Data
+          <input id="eventoData" name="data" type="date" required>
+        </label>
+        <label>
+          Hora (opcional)
+          <input id="eventoHora" name="hora" type="time">
+        </label>
+      </div>
+      <p id="erroEvento" class="mensagem-formulario" role="status"></p>
+      <div class="acoes-formulario">
+        <button class="botao-principal" type="submit">Salvar evento</button>
+        <button id="cancelarEvento" class="botao-secundario" type="button">Cancelar</button>
+      </div>
+    </form>
+    <p id="estadoEventos" class="estado-pagina" role="status"></p>
+    <div class="lista-eventos" id="listaEventos"></div>
+  </main>
+  <nav class="indicadores-tela" aria-label="Telas do painel">
+    <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
+    <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
+    <button class="indicador-tela ativo" type="button" data-tela="2" aria-label="Calendário" aria-current="page"></button>
+  </nav>
+</section>
 </div>
 
 <section class="quadros" id="quadros">

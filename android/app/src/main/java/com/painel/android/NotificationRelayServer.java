@@ -10,7 +10,10 @@ import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.Inet4Address;
@@ -28,26 +31,34 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 final class NotificationRelayServer {
     private static final String TAG = "PainelServer";
     private static final int PORT = 8765;
     private static final int MAX_REQUEST_BYTES = 8192;
+    private static final int MAX_UPDATE_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_UPDATE_FILE_BYTES = 1024 * 1024;
     private static final int MAX_HEADER_BYTES = 16384;
     private static final int MAX_NOTIFICATIONS = 200;
     private static final String PATH = "/api/whatsapp";
+    private static final String UPDATE_PATH = "/api/update";
     private static final String PREFS_NAME = "notification_relay";
     private static final String TOKEN_KEY = "api_token";
 
     interface StateListener {
         void onStateChanged(boolean running);
+        void onWebAssetsUpdated();
     }
 
     static final class RelayNotification {
@@ -67,6 +78,7 @@ final class NotificationRelayServer {
     private final String token;
     private final ArrayDeque<RelayNotification> notifications = new ArrayDeque<>();
     private final Object notificationsLock = new Object();
+    private final Object updateLock = new Object();
     private long nextNotificationId = 1;
     private volatile boolean running;
     private ServerSocket serverSocket;
@@ -155,6 +167,7 @@ final class NotificationRelayServer {
 
     String getEndpointText() {
         List<String> addresses = new ArrayList<>();
+        List<String> wifiAddresses = new ArrayList<>();
         try {
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
             while (interfaces != null && interfaces.hasMoreElements()) {
@@ -170,8 +183,14 @@ final class NotificationRelayServer {
                             && address.isSiteLocalAddress()
                             && !address.isLoopbackAddress()
                             && !address.getHostAddress().startsWith("169.254.")) {
-                        addresses.add("http://" + address.getHostAddress()
-                                + ":" + PORT + PATH);
+                        String endpoint = "http://" + address.getHostAddress()
+                                + ":" + PORT + PATH;
+                        if (networkInterface.getName().toLowerCase(Locale.ROOT)
+                                .startsWith("wlan")) {
+                            wifiAddresses.add(endpoint);
+                        } else {
+                            addresses.add(endpoint);
+                        }
                     }
                 }
             }
@@ -179,7 +198,10 @@ final class NotificationRelayServer {
             Log.w(TAG, "Could not list local network addresses", error);
         }
 
+        Collections.sort(wifiAddresses);
         Collections.sort(addresses);
+        wifiAddresses.addAll(addresses);
+        addresses = wifiAddresses;
         if (addresses.isEmpty()) {
             return "http://IP_DO_SERVIDOR:" + PORT + PATH
                     + "\nConecte este celular ao Wi-Fi para ver o endereço.";
@@ -258,7 +280,9 @@ final class NotificationRelayServer {
                         "{\"error\":\"headers too large\"}");
                 return;
             }
-            if (!"POST".equals(requestParts[0]) || !PATH.equals(requestParts[1])) {
+            boolean updateRequest = UPDATE_PATH.equals(requestParts[1]);
+            if (!"POST".equals(requestParts[0])
+                    || (!PATH.equals(requestParts[1]) && !updateRequest)) {
                 sendResponse(output, 404, "Not Found", "{\"error\":\"not found\"}");
                 return;
             }
@@ -278,6 +302,14 @@ final class NotificationRelayServer {
                 sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid body\"}");
                 return;
             }
+            String contentType = headers.get("content-type");
+            if (updateRequest
+                    && (contentType == null
+                    || !contentType.toLowerCase(Locale.ROOT).startsWith("application/zip"))) {
+                sendResponse(output, 415, "Unsupported Media Type",
+                        "{\"error\":\"expected application/zip\"}");
+                return;
+            }
 
             int contentLength;
             try {
@@ -286,9 +318,14 @@ final class NotificationRelayServer {
                 sendResponse(output, 411, "Length Required", "{\"error\":\"length required\"}");
                 return;
             }
-            if (contentLength <= 0 || contentLength > MAX_REQUEST_BYTES) {
+            int maxRequestBytes = updateRequest ? MAX_UPDATE_BYTES : MAX_REQUEST_BYTES;
+            if (contentLength <= 0 || contentLength > maxRequestBytes) {
                 sendResponse(output, 413, "Payload Too Large", "{\"error\":\"invalid size\"}");
                 return;
+            }
+            if ("100-continue".equalsIgnoreCase(headers.get("expect"))) {
+                output.write("HTTP/1.1 100 Continue\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                output.flush();
             }
 
             byte[] body = readBody(input, contentLength);
@@ -297,8 +334,12 @@ final class NotificationRelayServer {
                 return;
             }
 
+            if (updateRequest) {
+                handleWebUpdate(body, output);
+                return;
+            }
+
             String bodyText = new String(body, StandardCharsets.UTF_8);
-            String contentType = headers.get("content-type");
             String sender;
             String message;
             if (contentType != null
@@ -339,6 +380,124 @@ final class NotificationRelayServer {
         } catch (IOException error) {
             Log.w(TAG, "Could not process notification request", error);
         }
+    }
+
+    private void handleWebUpdate(byte[] archive, BufferedOutputStream output) throws IOException {
+        synchronized (updateLock) {
+            File filesDirectory = appContext.getFilesDir();
+            File stagingDirectory = new File(filesDirectory, "web-assets-staging");
+            File liveDirectory = new File(filesDirectory, "web-assets");
+            File backupDirectory = new File(filesDirectory, "web-assets-backup");
+            if (!deleteDirectory(stagingDirectory)) {
+                sendResponse(output, 500, "Internal Server Error",
+                        "{\"error\":\"could not prepare update\"}");
+                return;
+            }
+            if (!stagingDirectory.mkdir()) {
+                sendResponse(output, 500, "Internal Server Error",
+                        "{\"error\":\"could not prepare update\"}");
+                return;
+            }
+
+            Set<String> receivedFiles = new HashSet<>();
+            long totalBytes = 0;
+            try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+                ZipEntry entry;
+                byte[] buffer = new byte[8192];
+                while ((entry = zip.getNextEntry()) != null) {
+                    String fileName = entry.getName();
+                    if (entry.isDirectory()
+                            || !isAllowedWebAsset(fileName)
+                            || !receivedFiles.add(fileName)) {
+                        throw new IOException("Unexpected file in update archive");
+                    }
+
+                    File outputFile = new File(stagingDirectory, fileName);
+                    long fileBytes = 0;
+                    try (FileOutputStream fileOutput = new FileOutputStream(outputFile)) {
+                        int bytesRead;
+                        while ((bytesRead = zip.read(buffer)) != -1) {
+                            fileBytes += bytesRead;
+                            totalBytes += bytesRead;
+                            if (fileBytes > MAX_UPDATE_FILE_BYTES
+                                    || totalBytes > MAX_UPDATE_BYTES) {
+                                throw new IOException("Update archive is too large");
+                            }
+                            fileOutput.write(buffer, 0, bytesRead);
+                        }
+                    }
+                    if (fileBytes == 0) {
+                        throw new IOException("Empty web asset");
+                    }
+                    zip.closeEntry();
+                }
+                if (receivedFiles.size() != 3
+                        || !receivedFiles.contains("index.html")
+                        || !receivedFiles.contains("script.js")
+                        || !receivedFiles.contains("style.css")) {
+                    throw new IOException("Update archive is missing web assets");
+                }
+            } catch (IOException | SecurityException error) {
+                Log.w(TAG, "Rejected web asset update", error);
+                deleteDirectory(stagingDirectory);
+                sendResponse(output, 400, "Bad Request",
+                        "{\"error\":\"invalid update archive\"}");
+                return;
+            }
+
+            if (!deleteDirectory(backupDirectory)) {
+                deleteDirectory(stagingDirectory);
+                sendResponse(output, 500, "Internal Server Error",
+                        "{\"error\":\"could not prepare update\"}");
+                return;
+            }
+            boolean hadPreviousAssets = liveDirectory.exists();
+            if (hadPreviousAssets && !liveDirectory.renameTo(backupDirectory)) {
+                deleteDirectory(stagingDirectory);
+                sendResponse(output, 500, "Internal Server Error",
+                        "{\"error\":\"could not save previous assets\"}");
+                return;
+            }
+            if (!stagingDirectory.renameTo(liveDirectory)) {
+                if (hadPreviousAssets && !backupDirectory.renameTo(liveDirectory)) {
+                    Log.e(TAG, "Could not restore previous web assets after failed update");
+                }
+                deleteDirectory(stagingDirectory);
+                sendResponse(output, 500, "Internal Server Error",
+                        "{\"error\":\"could not activate update\"}");
+                return;
+            }
+            if (hadPreviousAssets && !deleteDirectory(backupDirectory)) {
+                Log.w(TAG, "Could not remove previous web assets");
+            }
+
+            sendResponse(output, 200, "OK", "{\"updated\":true}");
+            stateListener.onWebAssetsUpdated();
+        }
+    }
+
+    private boolean isAllowedWebAsset(String fileName) {
+        return "index.html".equals(fileName)
+                || "script.js".equals(fileName)
+                || "style.css".equals(fileName);
+    }
+
+    private boolean deleteDirectory(File directory) {
+        if (!directory.exists()) {
+            return true;
+        }
+        File[] children = directory.listFiles();
+        if (children == null && directory.isDirectory()) {
+            return false;
+        }
+        if (children != null) {
+            for (File child : children) {
+                if (!deleteDirectory(child)) {
+                    return false;
+                }
+            }
+        }
+        return directory.delete();
     }
 
     private Map<String, String> readHeaders(InputStream input) throws IOException {
