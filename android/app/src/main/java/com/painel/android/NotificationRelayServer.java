@@ -2,6 +2,7 @@ package com.painel.android;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.util.Base64;
 import android.util.Log;
 
@@ -51,14 +52,17 @@ final class NotificationRelayServer {
     private static final int MAX_UPDATE_FILE_BYTES = 1024 * 1024;
     private static final int MAX_HEADER_BYTES = 16384;
     private static final int MAX_NOTIFICATIONS = 200;
+    private static final int MAX_YOUTUBE_URL_LENGTH = 2048;
     private static final String PATH = "/api/whatsapp";
     private static final String UPDATE_PATH = "/api/update";
+    private static final String YOUTUBE_PATH = "/api/youtube";
     private static final String PREFS_NAME = "notification_relay";
     private static final String TOKEN_KEY = "api_token";
 
     interface StateListener {
         void onStateChanged(boolean running);
         void onWebAssetsUpdated();
+        void onYoutubeLinkReceived(String link);
     }
 
     static final class RelayNotification {
@@ -281,8 +285,9 @@ final class NotificationRelayServer {
                 return;
             }
             boolean updateRequest = UPDATE_PATH.equals(requestParts[1]);
+            boolean youtubeRequest = YOUTUBE_PATH.equals(requestParts[1]);
             if (!"POST".equals(requestParts[0])
-                    || (!PATH.equals(requestParts[1]) && !updateRequest)) {
+                    || (!PATH.equals(requestParts[1]) && !updateRequest && !youtubeRequest)) {
                 sendResponse(output, 404, "Not Found", "{\"error\":\"not found\"}");
                 return;
             }
@@ -308,6 +313,14 @@ final class NotificationRelayServer {
                     || !contentType.toLowerCase(Locale.ROOT).startsWith("application/zip"))) {
                 sendResponse(output, 415, "Unsupported Media Type",
                         "{\"error\":\"expected application/zip\"}");
+                return;
+            }
+            if (youtubeRequest
+                    && (contentType == null
+                    || !contentType.toLowerCase(Locale.ROOT)
+                    .startsWith("application/json"))) {
+                sendResponse(output, 415, "Unsupported Media Type",
+                        "{\"error\":\"expected application/json\"}");
                 return;
             }
 
@@ -336,6 +349,10 @@ final class NotificationRelayServer {
 
             if (updateRequest) {
                 handleWebUpdate(body, output);
+                return;
+            }
+            if (youtubeRequest) {
+                handleYoutubeLink(body, output);
                 return;
             }
 
@@ -380,6 +397,51 @@ final class NotificationRelayServer {
         } catch (IOException error) {
             Log.w(TAG, "Could not process notification request", error);
         }
+    }
+
+    private void handleYoutubeLink(byte[] body, BufferedOutputStream output) throws IOException {
+        JSONObject payload;
+        try {
+            payload = new JSONObject(new String(body, StandardCharsets.UTF_8));
+        } catch (JSONException error) {
+            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid JSON\"}");
+            return;
+        }
+
+        Object urlValue = payload.opt("url");
+        if (!(urlValue instanceof String)) {
+            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid url\"}");
+            return;
+        }
+        String link = ((String) urlValue).trim();
+        if (link.isEmpty() || link.length() > MAX_YOUTUBE_URL_LENGTH) {
+            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid url size\"}");
+            return;
+        }
+
+        Uri uri = Uri.parse(link);
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null
+                || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                || !isYoutubeHost(host)) {
+            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid YouTube URL\"}");
+            return;
+        }
+
+        stateListener.onYoutubeLinkReceived(link);
+        sendResponse(output, 202, "Accepted", "{\"received\":true}");
+    }
+
+    private boolean isYoutubeHost(String host) {
+        String normalized = host.toLowerCase(Locale.ROOT);
+        return "youtube.com".equals(normalized)
+                || "www.youtube.com".equals(normalized)
+                || "m.youtube.com".equals(normalized)
+                || "music.youtube.com".equals(normalized)
+                || "youtu.be".equals(normalized)
+                || "youtube-nocookie.com".equals(normalized)
+                || "www.youtube-nocookie.com".equals(normalized);
     }
 
     private void handleWebUpdate(byte[] archive, BufferedOutputStream output) throws IOException {

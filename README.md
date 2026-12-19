@@ -23,11 +23,34 @@ em **Conexão** e confirme que instalou o APK da execução mais recente.
 ## Telas do painel
 
 Deslize horizontalmente ou toque nos indicadores na parte inferior para alternar
-entre o painel principal, as cotações e o calendário. As cotações de moedas
+entre o painel principal, as cotações, o calendário, o cronômetro e o YouTube. As cotações de moedas
 podem ser consultadas uma por vez, com um gráfico dos últimos 30 dias, usando a
 internet e sem chave de API. O painel principal também mostra qualidade do ar,
 índice UV e horários de nascer e pôr do sol. Os eventos do calendário podem ser
-adicionados ou removidos e ficam salvos localmente no aparelho.
+adicionados ou removidos, repetir mensal ou anualmente e ficam salvos localmente.
+O cronômetro oferece pausa, retomada e registro de voltas, mantendo o estado
+mesmo ao fechar e reabrir o painel. A tela do YouTube carrega vídeos e playlists
+no player oficial incorporado; requer internet e alguns vídeos podem bloquear a
+reprodução incorporada.
+
+## Enviar um link do YouTube ao painel
+
+- **Pelo Android:** no app do YouTube, toque em **Compartilhar** e escolha
+  **Painel**. O app abre a tela do YouTube e carrega o link recebido.
+- **Pelo PC:** mantenha o Painel aberto no celular, na mesma rede Wi-Fi do PC.
+  Execute `EnviarLinkYoutube.bat`, cole o endereço e o `Authorization` da tela
+  **Conexão** e depois cole o link do vídeo ou da playlist.
+
+O recebimento pelo Android e pela rede Wi-Fi requer instalar uma vez um APK que
+inclua esse recurso. Depois disso, o envio de links pelo PC não exige reinstalar
+o APK. O remetente salva o endereço e protege o token no perfil atual do Windows;
+nas próximas execuções, ambos os utilitários reutilizam essa conexão sem pedir
+novamente. Para trocar URL ou token, execute `EnviarLinkYoutube.bat -Reconfigurar`
+ou `EnviarAtualizacao.bat -Reconfigurar`. A URL usa o IP local do celular e pode
+mudar se o roteador atribuir outro endereço; para mantê-la estável, configure
+uma reserva DHCP para o celular no roteador. A reprodução continua sujeita às
+regras de incorporação do YouTube. O token do app é mantido entre reinicializações
+e atualizações normais; limpar os dados ou reinstalar o app pode gerar outro.
 
 ## Ligar o MacroDroid
 

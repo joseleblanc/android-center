@@ -358,7 +358,10 @@ try{
     const valores = JSON.parse(guardados);
     if(!Array.isArray(valores)) throw new Error('Os dados salvos do calendário não são uma lista.');
     eventos = valores.filter(e=>e && typeof e.id==='string' && typeof e.titulo==='string' &&
-      typeof e.data==='string' && typeof e.hora==='string');
+      typeof e.data==='string' && typeof e.hora==='string').map(e=>({
+        id:e.id,titulo:e.titulo,data:e.data,hora:e.hora,
+        recorrencia:['mensal','anual'].includes(e.recorrencia) ? e.recorrencia : 'nenhuma'
+      }));
   }
 }catch(e){
   erroLeituraEventos = 'Não foi possível ler os eventos salvos neste dispositivo.';
@@ -385,6 +388,18 @@ function dataParaISO(data){
   return `${data.getFullYear()}-${String(data.getMonth()+1).padStart(2,'0')}-${String(data.getDate()).padStart(2,'0')}`;
 }
 
+function eventoOcorreNaData(evento,data){
+  if(data < evento.data) return false;
+  if(data === evento.data) return true;
+  if(evento.recorrencia !== 'mensal' && evento.recorrencia !== 'anual') return false;
+  const [ano,mes,dia] = data.split('-').map(Number);
+  const [,mesOriginal,diaOriginal] = evento.data.split('-').map(Number);
+  const diaOcorrencia = Math.min(diaOriginal,new Date(ano,mes,0).getDate());
+  return evento.recorrencia === 'mensal'
+    ? dia === diaOcorrencia
+    : mes === mesOriginal && dia === diaOcorrencia;
+}
+
 let dataSelecionada = dataLocalISO();
 let mesExibido = new Date(`${dataSelecionada}T12:00:00`);
 mesExibido.setDate(1);
@@ -405,7 +420,7 @@ function renderizarMes(){
   }
   for(let dia=1;dia<=totalDias;dia++){
     const data = dataParaISO(new Date(ano,mes,dia));
-    const quantidade = eventos.filter(evento=>evento.data===data).length;
+    const quantidade = eventos.filter(evento=>eventoOcorreNaData(evento,data)).length;
     const botao = document.createElement('button');
     botao.type = 'button';
     botao.className = 'dia-calendario';
@@ -433,7 +448,7 @@ function renderizarEventos(){
     $('estadoEventos').textContent = erroLeituraEventos;
     return;
   }
-  const doDia = eventos.filter(evento=>evento.data===dataSelecionada)
+  const doDia = eventos.filter(evento=>eventoOcorreNaData(evento,dataSelecionada))
     .sort((a,b)=>(a.hora || '23:59').localeCompare(b.hora || '23:59'));
   if(!doDia.length){
     $('estadoEventos').textContent = 'Nenhum evento nesta data.';
@@ -444,7 +459,7 @@ function renderizarEventos(){
   doDia.forEach(evento=>{
     const card = document.createElement('article');
     card.className = 'evento';
-    if(new Date(`${evento.data}T${evento.hora || '23:59'}`) < new Date()){
+    if(new Date(`${dataSelecionada}T${evento.hora || '23:59'}`) < new Date()){
       card.classList.add('passado');
     }
 
@@ -459,6 +474,12 @@ function renderizarEventos(){
       hora.className = 'evento-hora';
       hora.textContent = evento.hora;
       info.append(hora);
+    }
+    if(evento.recorrencia && evento.recorrencia !== 'nenhuma'){
+      const repeticao = document.createElement('div');
+      repeticao.className = 'evento-repeticao';
+      repeticao.textContent = evento.recorrencia === 'mensal' ? 'Repete todo mês' : 'Repete todo ano';
+      info.append(repeticao);
     }
     const remover = document.createElement('button');
     remover.className = 'remover-evento';
@@ -482,6 +503,7 @@ const formularioEvento = $('formularioEvento');
 $('adicionarEvento').onclick = ()=>{
   formularioEvento.hidden = false;
   $('eventoData').value = dataSelecionada;
+  $('eventoRecorrencia').value = 'nenhuma';
   $('erroEvento').textContent = '';
   $('eventoTitulo').focus();
 };
@@ -504,11 +526,12 @@ formularioEvento.addEventListener('submit',e=>{
   const titulo = $('eventoTitulo').value.trim();
   const data = $('eventoData').value;
   const hora = $('eventoHora').value;
+  const recorrencia = $('eventoRecorrencia').value;
   if(!titulo || !data){
     $('erroEvento').textContent = 'Preencha o nome e a data do evento.';
     return;
   }
-  const novo = {id:`${Date.now()}-${Math.random().toString(16).slice(2)}`,titulo,data,hora};
+  const novo = {id:`${Date.now()}-${Math.random().toString(16).slice(2)}`,titulo,data,hora,recorrencia};
   if(!salvarEventos([...eventos,novo])) return;
   dataSelecionada = data;
   mesExibido = new Date(`${data}T12:00:00`);
@@ -519,6 +542,233 @@ formularioEvento.addEventListener('submit',e=>{
   renderizarCalendario();
 });
 renderizarCalendario();
+
+// ===== CRONÔMETRO LOCAL =====
+const CHAVE_CRONOMETRO = 'painel.cronometro.v1';
+let cronometro = {acumulado:0,iniciadoEm:0,rodando:false,voltas:[],proximaVolta:1};
+let erroPersistenciaCronometro = '';
+try{
+  const salvo = localStorage.getItem(CHAVE_CRONOMETRO);
+  if(salvo !== null){
+    const valor = JSON.parse(salvo);
+    if(!valor || !Number.isFinite(valor.acumulado) || valor.acumulado<0) {
+      throw new Error('Estado do cronômetro inválido.');
+    }
+    cronometro = {
+      acumulado:valor.acumulado,
+      iniciadoEm:Number.isFinite(valor.iniciadoEm) && valor.iniciadoEm>0 ? valor.iniciadoEm : 0,
+      rodando:valor.rodando===true && Number.isFinite(valor.iniciadoEm) && valor.iniciadoEm>0,
+      voltas:Array.isArray(valor.voltas) ? valor.voltas.filter(v=>
+        v && Number.isInteger(v.numero) && Number.isFinite(v.total) && Number.isFinite(v.intervalo)) : [],
+      proximaVolta:Number.isInteger(valor.proximaVolta) && valor.proximaVolta>0
+        ? valor.proximaVolta : 1
+    };
+  }
+}catch(e){
+  erroPersistenciaCronometro = 'Não foi possível restaurar o cronômetro salvo.';
+}
+
+function tempoCronometro(){
+  return Math.max(0,cronometro.acumulado+
+    (cronometro.rodando ? Date.now()-cronometro.iniciadoEm : 0));
+}
+
+function formatarTempoCronometro(milissegundos){
+  const centesimos = Math.floor(milissegundos%1000/10);
+  const segundos = Math.floor(milissegundos/1000)%60;
+  const minutos = Math.floor(milissegundos/60000)%60;
+  const horas = Math.floor(milissegundos/3600000);
+  return `${String(horas).padStart(2,'0')}:${String(minutos).padStart(2,'0')}:`+
+    `${String(segundos).padStart(2,'0')}.${String(centesimos).padStart(2,'0')}`;
+}
+
+function salvarCronometro(){
+  try{
+    localStorage.setItem(CHAVE_CRONOMETRO,JSON.stringify(cronometro));
+    erroPersistenciaCronometro = '';
+    return true;
+  }catch(e){
+    erroPersistenciaCronometro = 'Não foi possível salvar o cronômetro neste aparelho.';
+    return false;
+  }
+}
+
+function renderizarVoltas(){
+  const lista = $('listaVoltas');
+  lista.replaceChildren();
+  [...cronometro.voltas].reverse().forEach(volta=>{
+    const item = document.createElement('li');
+    const numero = document.createElement('span');
+    numero.textContent = `Volta ${volta.numero}`;
+    const tempos = document.createElement('span');
+    const intervalo = document.createElement('b');
+    intervalo.textContent = formatarTempoCronometro(volta.intervalo);
+    tempos.append(intervalo,document.createTextNode(` · ${formatarTempoCronometro(volta.total)}`));
+    item.append(numero,tempos);
+    lista.append(item);
+  });
+}
+
+function renderizarCronometro(){
+  $('mostradorCronometro').textContent = formatarTempoCronometro(tempoCronometro());
+  $('iniciarCronometro').disabled = cronometro.rodando;
+  $('iniciarCronometro').textContent = cronometro.acumulado || cronometro.voltas.length
+    ? 'Continuar' : 'Iniciar';
+  $('pausarCronometro').disabled = !cronometro.rodando;
+  $('marcarVolta').disabled = !cronometro.rodando;
+  if(erroPersistenciaCronometro){
+    $('estadoCronometro').textContent = erroPersistenciaCronometro;
+  }else{
+    $('estadoCronometro').textContent = cronometro.rodando ? 'Em andamento' :
+      cronometro.acumulado || cronometro.voltas.length ? 'Pausado' : 'Pronto para iniciar';
+  }
+  renderizarVoltas();
+}
+
+$('iniciarCronometro').onclick = ()=>{
+  if(cronometro.rodando) return;
+  cronometro.iniciadoEm = Date.now();
+  cronometro.rodando = true;
+  salvarCronometro();
+  renderizarCronometro();
+};
+$('pausarCronometro').onclick = ()=>{
+  if(!cronometro.rodando) return;
+  cronometro.acumulado = tempoCronometro();
+  cronometro.iniciadoEm = 0;
+  cronometro.rodando = false;
+  salvarCronometro();
+  renderizarCronometro();
+};
+$('marcarVolta').onclick = ()=>{
+  if(!cronometro.rodando) return;
+  const total = tempoCronometro();
+  const anterior = cronometro.voltas.length
+    ? cronometro.voltas[cronometro.voltas.length-1].total : 0;
+  cronometro.voltas.push({
+    numero:cronometro.proximaVolta++,
+    total,
+    intervalo:total-anterior
+  });
+  if(cronometro.voltas.length>50) cronometro.voltas.shift();
+  salvarCronometro();
+  renderizarCronometro();
+};
+$('zerarCronometro').onclick = ()=>{
+  cronometro = {acumulado:0,iniciadoEm:0,rodando:false,voltas:[],proximaVolta:1};
+  salvarCronometro();
+  renderizarCronometro();
+};
+renderizarCronometro();
+setInterval(renderizarCronometro,100);
+
+// ===== PLAYER DO YOUTUBE =====
+const CHAVE_YOUTUBE = 'painel.youtube.v1';
+let youtubeSalvo = '';
+let youtubeCarregado = false;
+try{
+  youtubeSalvo = localStorage.getItem(CHAVE_YOUTUBE) || '';
+  $('urlYoutube').value = youtubeSalvo;
+}catch(e){
+  $('estadoYoutube').textContent = 'Não foi possível ler o link salvo.';
+}
+
+function urlIncorporacaoYoutube(entrada){
+  const valor = entrada.trim();
+  let videoId = '';
+  let playlistId = '';
+  if(/^[A-Za-z0-9_-]{11}$/.test(valor)){
+    videoId = valor;
+  }else{
+    const url = new URL(valor);
+    if(url.protocol!=='http:' && url.protocol!=='https:'){
+      throw new Error('Use um link HTTP ou HTTPS do YouTube.');
+    }
+    const host = url.hostname.toLowerCase().replace(/^www\./,'');
+    const hostsPermitidos = ['youtube.com','m.youtube.com','music.youtube.com',
+      'youtu.be','youtube-nocookie.com'];
+    if(!hostsPermitidos.includes(host)) throw new Error('O endereço precisa ser do YouTube.');
+    playlistId = url.searchParams.get('list') || '';
+    if(host==='youtu.be'){
+      videoId = url.pathname.split('/').filter(Boolean)[0] || '';
+    }else if(url.pathname==='/watch'){
+      videoId = url.searchParams.get('v') || '';
+    }else{
+      const match = url.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})(?:\/|$)/);
+      if(match) videoId = match[1];
+    }
+  }
+  if(videoId && !/^[A-Za-z0-9_-]{11}$/.test(videoId)){
+    throw new Error('O link não contém um ID de vídeo válido.');
+  }
+  if(playlistId && !/^[A-Za-z0-9_-]{10,100}$/.test(playlistId)){
+    throw new Error('O link não contém um ID de playlist válido.');
+  }
+  if(!videoId && !playlistId){
+    throw new Error('Cole um link de vídeo ou playlist do YouTube.');
+  }
+  return videoId
+    ? `https://www.youtube-nocookie.com/embed/${videoId}${playlistId ? `?list=${encodeURIComponent(playlistId)}` : ''}`
+    : `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(playlistId)}`;
+}
+
+function carregarYoutube(entrada,guardar){
+  let src;
+  try{
+    src = urlIncorporacaoYoutube(entrada);
+  }catch(e){
+    $('estadoYoutube').textContent = e.message;
+    return false;
+  }
+  if(guardar){
+    try{
+      localStorage.setItem(CHAVE_YOUTUBE,entrada.trim());
+      youtubeSalvo = entrada.trim();
+    }catch(e){
+      $('estadoYoutube').textContent = 'Não foi possível salvar o link neste aparelho.';
+      return false;
+    }
+  }
+  const iframe = document.createElement('iframe');
+  iframe.src = src;
+  iframe.title = 'Player de vídeo ou música do YouTube';
+  iframe.loading = 'lazy';
+  iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+  iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+  iframe.allowFullscreen = true;
+  $('playerYoutube').replaceChildren(iframe);
+  $('estadoYoutube').textContent = 'Player carregado. Toque no vídeo para iniciar.';
+  youtubeCarregado = true;
+  return true;
+}
+
+function ativarYoutube(){
+  if(!youtubeCarregado && youtubeSalvo) carregarYoutube(youtubeSalvo,false);
+}
+
+$('formularioYoutube').addEventListener('submit',e=>{
+  e.preventDefault();
+  carregarYoutube($('urlYoutube').value,true);
+});
+
+function receberLinkYoutube(texto){
+  const resultado = String(texto || '').match(
+    /https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com|youtu\.be)\/[^\s<>"']+/i
+  );
+  if(!resultado){
+    $('estadoYoutube').textContent = 'Não encontrei um link do YouTube no conteúdo recebido.';
+    return false;
+  }
+  const link = resultado[0].replace(/[),.;!?]+$/,'');
+  $('urlYoutube').value = link;
+  if(!carregarYoutube(link,true)) return false;
+  $('carrosselTelas').scrollTo({
+    left:4*$('carrosselTelas').clientWidth,
+    behavior:'smooth'
+  });
+  return true;
+}
+window.receberLinkYoutube = receberLinkYoutube;
 
 // ===== NAVEGAÇÃO ENTRE TELAS E NOTÍCIAS =====
 $('dica').onclick = () => $('quadros').scrollIntoView({behavior:'smooth'});
@@ -538,6 +788,7 @@ function atualizarIndicadorTela(){
     else botao.removeAttribute('aria-current');
   });
   if(telaAnterior !== telaAtual && telaAtual === 1 && Date.now()-ultimaCotacao > 15*60000) atualizarCotacoes();
+  if(telaAnterior !== telaAtual && telaAtual === 4) ativarYoutube();
 }
 carrosselTelas.addEventListener('scroll',()=>requestAnimationFrame(atualizarIndicadorTela),{passive:true});
 addEventListener('resize',atualizarIndicadorTela);

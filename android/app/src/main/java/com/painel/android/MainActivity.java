@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -52,6 +53,7 @@ public class MainActivity extends Activity {
     private volatile int pollGeneration;
     private boolean pageReady;
     private boolean reloadPending;
+    private String pendingYoutubeLink;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,6 +70,11 @@ public class MainActivity extends Activity {
                     @Override
                     public void onWebAssetsUpdated() {
                         runOnUiThread(() -> MainActivity.this.onWebAssetsUpdated());
+                    }
+
+                    @Override
+                    public void onYoutubeLinkReceived(String link) {
+                        runOnUiThread(() -> MainActivity.this.onYoutubeLinkReceived(link));
                     }
                 });
         try {
@@ -142,12 +149,14 @@ public class MainActivity extends Activity {
                     pageReady = true;
                     updateServerIndicator(notificationServer.isRunning());
                     flushPendingNotifications();
+                    flushPendingYoutubeLink();
                 }
             }
         });
 
         setContentView(webView);
         webView.loadUrl(ASSET_URL);
+        handleIncomingYoutubeIntent(getIntent());
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (!getPreferences(MODE_PRIVATE).getBoolean("connection_config_shown", false)) {
                 getPreferences(MODE_PRIVATE)
@@ -167,6 +176,13 @@ public class MainActivity extends Activity {
         startNotificationPolling();
         if (reloadPending) {
             reloadUpdatedPanel();
+        }
+
+        @Override
+        public void onNewIntent(Intent intent) {
+            super.onNewIntent(intent);
+            setIntent(intent);
+            handleIncomingYoutubeIntent(intent);
         }
     }
 
@@ -305,6 +321,36 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void handleIncomingYoutubeIntent(Intent intent) {
+        if (intent == null
+                || !Intent.ACTION_SEND.equals(intent.getAction())
+                || !"text/plain".equals(intent.getType())) {
+            return;
+        }
+        CharSequence sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (sharedText != null && sharedText.length() > 0 && sharedText.length() <= 4096) {
+            pendingYoutubeLink = sharedText.toString();
+            flushPendingYoutubeLink();
+        }
+    }
+
+    private void onYoutubeLinkReceived(String link) {
+        pendingYoutubeLink = link;
+        flushPendingYoutubeLink();
+    }
+
+    private void flushPendingYoutubeLink() {
+        if (webView == null || !pageReady || pendingYoutubeLink == null) {
+            return;
+        }
+        String link = pendingYoutubeLink;
+        pendingYoutubeLink = null;
+        webView.evaluateJavascript(
+                "if (typeof window.receberLinkYoutube === 'function') {"
+                        + "window.receberLinkYoutube(" + JSONObject.quote(link) + ");}",
+                null);
+    }
+
     private void onServerStateChanged(boolean running) {
         runOnUiThread(() -> updateServerIndicator(running));
     }
@@ -331,6 +377,8 @@ public class MainActivity extends Activity {
                 + "\n\nPara atualizar os arquivos do painel pelo PC, use este mesmo endereço "
                 + "no atualizador e ele trocará /api/whatsapp por /api/update. Use o mesmo "
                 + "Authorization."
+                + "\n\nPara enviar um link do YouTube pelo PC, use EnviarLinkYoutube.bat "
+                + "com este endereço e Authorization. O destino será /api/youtube."
                 + "\n\nMantenha o Painel aberto para receber alertas e atualizações.";
 
         new AlertDialog.Builder(this)

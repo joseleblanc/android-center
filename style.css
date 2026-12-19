@@ -149,7 +149,7 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
   .formulario-evento{display:grid;gap:12px;padding:16px;background:var(--fundo2);border-radius:6px}
   .formulario-evento[hidden]{display:none}
   .formulario-evento label{display:grid;gap:6px;color:var(--suave);font-size:14px}
-  .formulario-evento input{width:100%;border:1px solid #2a4254;border-radius:4px;padding:10px;background:var(--mar);color:var(--areia);font:inherit}
+  .formulario-evento input,.formulario-evento select{width:100%;border:1px solid #2a4254;border-radius:4px;padding:10px;background:var(--mar);color:var(--areia);font:inherit}
   .campos-data{display:grid;grid-template-columns:1fr 1fr;gap:12px}
   .acoes-formulario{display:flex;gap:10px}
   .botao-secundario,.remover-evento{background:transparent;color:var(--areia)}
@@ -161,6 +161,7 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
   .evento-info{flex:1;min-width:0}
   .evento-titulo{font-size:clamp(16px,2.4vw,22px);overflow-wrap:anywhere}
   .evento-hora{margin-top:3px;color:var(--suave);font-size:13px}
+  .evento-repeticao{margin-top:3px;color:var(--espuma);font-size:12px}
   .remover-evento{padding:6px 10px;color:var(--suave)}
   .navegacao-mes{display:flex;justify-content:center;align-items:center;gap:18px}
   .navegacao-mes h2{min-width:190px;text-align:center;color:var(--areia);font-size:clamp(18px,3vw,26px);text-transform:capitalize}
@@ -172,6 +173,22 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
   .dia-calendario.selecionado{border-color:var(--espuma);background:#183343}
   .dia-calendario.tem-evento:after{position:absolute;bottom:3px;left:50%;width:5px;height:5px;border-radius:50%;background:var(--sol);content:"";transform:translateX(-50%)}
   .data-selecionada{margin:0;color:var(--espuma);font-size:14px;text-transform:capitalize}
+  .conteudo-cronometro{align-items:center;justify-content:center;text-align:center;gap:14px}
+  .mostrador-cronometro{font-family:var(--titulo);font-size:clamp(52px,12vw,128px);font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1;color:var(--areia)}
+  .acoes-cronometro{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+  .acoes-cronometro button:disabled{opacity:.45;cursor:default}
+  .lista-voltas{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:6px;width:min(100%,760px);max-height:24vh;overflow-y:auto;padding:0;list-style:none}
+  .lista-voltas li{display:flex;justify-content:space-between;gap:12px;padding:7px 10px;border-radius:4px;background:var(--fundo2);color:var(--suave);font-variant-numeric:tabular-nums}
+  .lista-voltas b{color:var(--areia);font-weight:500}
+  .conteudo-youtube{align-items:center;gap:10px}
+  .formulario-youtube{width:100%;max-width:900px}
+  .formulario-youtube label{display:block;margin-bottom:6px;color:var(--suave);font-size:14px}
+  .entrada-youtube{display:flex;gap:10px}
+  .entrada-youtube input{flex:1;min-width:0;border:1px solid #2a4254;border-radius:5px;padding:10px 12px;background:var(--fundo2);color:var(--areia);font:inherit}
+  .player-youtube{display:flex;align-items:center;justify-content:center;width:min(100%,calc((100vh - 180px)*16/9));width:min(100%,calc((100dvh - 180px)*16/9));max-width:1100px;aspect-ratio:16/9;flex:0 0 auto;overflow:hidden;border-radius:6px;background:#05090c}
+  .player-youtube iframe{display:block;width:100%;height:100%;border:0}
+  .player-youtube p{padding:16px;color:var(--suave);text-align:center}
+  .aviso-youtube{max-width:900px;color:var(--suave);font-size:12px;text-align:center}
   .pagina-extra>.indicadores-tela{margin-top:auto;padding-top:12px}
 
   @media (max-width:560px){
@@ -182,6 +199,12 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
     .lista-cotacoes{grid-template-columns:repeat(2,minmax(0,1fr))}
     .cartao-cotacao{padding:10px}
     .campos-data{grid-template-columns:1fr}
+    .mostrador-cronometro{font-size:clamp(44px,12vw,70px)}
+    .acoes-cronometro{gap:6px}
+    .acoes-cronometro button{padding:7px 10px}
+    .player-youtube{width:min(100%,calc((100vh - 180px)*16/9));width:min(100%,calc((100dvh - 180px)*16/9))}
+    .entrada-youtube{gap:6px}
+    .entrada-youtube button{padding:8px 10px}
   }
 
   @media (orientation:landscape) and (max-height:600px){
@@ -199,6 +222,9 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
     .opcao-moeda input{width:13px;height:13px}
     .seletor-moedas{padding:5px}
     .seletor-moedas legend{font-size:12px}
+    .campos-data{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .formulario-evento input,.formulario-evento select{padding:7px;font-size:12px}
+    .formulario-evento{gap:7px;padding:10px}
     .conteudo-pagina{gap:5px;padding:5px 0}
     .linha-cotacoes button{padding:4px 10px}
     .lista-cotacoes{gap:5px}
@@ -215,4 +241,11 @@ main{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,3vw,40px);padding
     .dias-semana,.grade-calendario{gap:3px}
     .dias-semana{font-size:11px}
     .data-selecionada,.estado-pagina{font-size:12px}
+    .conteudo-cronometro{gap:8px}
+    .mostrador-cronometro{font-size:clamp(58px,15vh,90px)}
+    .acoes-cronometro{gap:6px}
+    .acoes-cronometro button{padding:5px 10px}
+    .lista-voltas{max-height:16vh;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .entrada-youtube input{padding:7px}
+    .player-youtube{width:min(100%,calc((100vh - 180px)*16/9));width:min(100%,calc((100dvh - 180px)*16/9))}
   }
