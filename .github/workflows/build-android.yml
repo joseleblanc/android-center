@@ -34,6 +34,32 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Configure persistent APK signing
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.PAINEL_SIGNING_KEY_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.PAINEL_SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.PAINEL_SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.PAINEL_SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEY_BASE64" ]; then
+            if [ -n "$SIGNING_STORE_PASSWORD" ] || [ -n "$SIGNING_KEY_ALIAS" ] || [ -n "$SIGNING_KEY_PASSWORD" ]; then
+              echo "::error::Configure all persistent APK signing secrets together."
+              exit 1
+            fi
+            echo "::warning::Persistent signing is not configured; APK updates may fail if the debug signing key changes."
+            exit 0
+          fi
+          if [ -z "$SIGNING_STORE_PASSWORD" ] || [ -z "$SIGNING_KEY_ALIAS" ] || [ -z "$SIGNING_KEY_PASSWORD" ]; then
+            echo "::error::All persistent APK signing secrets must be configured."
+            exit 1
+          fi
+          key_path="$RUNNER_TEMP/painel-signing.jks"
+          printf '%s' "$SIGNING_KEY_BASE64" | base64 --decode > "$key_path"
+          echo "PAINEL_SIGNING_STORE_FILE=$key_path" >> "$GITHUB_ENV"
+          echo "PAINEL_SIGNING_STORE_PASSWORD=$SIGNING_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "PAINEL_SIGNING_KEY_ALIAS=$SIGNING_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "PAINEL_SIGNING_KEY_PASSWORD=$SIGNING_KEY_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Build APK
         working-directory: android
         run: gradle --no-daemon --stacktrace :app:assembleDebug
