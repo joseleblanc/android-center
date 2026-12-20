@@ -603,3 +603,115 @@ button:focus-visible{outline:2px solid var(--sol);outline-offset:2px}
   .campos-data{grid-template-columns:1fr}
   .conteudo-rede{grid-template-columns:1fr}
 }
+/* ===== GALERIA / CARROSSEL FULL SCREEN ===== */
+.conteudo-imagens{
+  align-items:center;
+  justify-content:center;
+  gap:12px;
+}
+.visor-carrossel{
+  position:relative;
+  width:100%;
+  flex:1;
+  min-height:220px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#05090c;
+  border:1px solid var(--borda);
+  border-radius:var(--raio);
+  overflow:hidden;
+  box-shadow:0 14px 34px rgba(0,0,0,.35);
+}
+.visor-carrossel img{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  display:block;
+  background:#000;
+}
+.placeholder-imagens{
+  text-align:center;
+  padding:24px;
+  color:var(--suave);
+  max-width:460px;
+}
+.placeholder-imagens p{
+  font-family:var(--titulo);
+  font-size:24px;
+  color:var(--areia);
+  margin-bottom:6px;
+}
+.placeholder-imagens b{color:var(--espuma)}
+.controle-slide{
+  position:absolute;
+  top:50%;
+  transform:translateY(-50%);
+  width:46px;
+  height:46px;
+  border-radius:50%;
+  border:1px solid var(--borda-forte);
+  background:rgba(8,18,27,.68);
+  color:var(--areia);
+  font-size:30px;
+  line-height:1;
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+  backdrop-filter:blur(6px);
+}
+.controle-slide.anterior{left:12px}
+.controle-slide.proxima{right:12px}
+.contador-imagens{
+  position:absolute;
+  bottom:12px;
+  right:12px;
+  padding:4px 10px;
+  border-radius:999px;
+  background:rgba(8,18,27,.72);
+  border:1px solid var(--borda);
+  color:var(--areia);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+.barra-ferramentas-imagens{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+}
+.seletor-tempo-slide{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:var(--suave);
+  font-size:13px;
+}
+.seletor-tempo-slide select{
+  border:1px solid var(--borda-forte);
+  border-radius:8px;
+  padding:7px 10px;
+  background:var(--fundo2);
+  color:var(--areia);
+  font:inherit;
+}
+
+/* Modo Tela Cheia */
+.visor-carrossel:fullscreen{
+  width:100vw;
+  height:100vh;
+  border:0;
+  border-radius:0;
+  background:#000;
+}
+.visor-carrossel.tela-cheia-fallback{
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  width:100vw;
+  height:100vh;
+  border:0;
+  border-radius:0;
+  background:#000;
+}

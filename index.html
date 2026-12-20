@@ -32,11 +32,11 @@
               UV <b id="uvAgora">--</b> · máx. <b id="uvMaximo">--</b>
             </span>
             <span>
-              <svg class="ic-mini" viewBox="0 0 24 24"><path d="M12 2v6M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M8 6l4-4 4 4M16 18a4 4 0 0 0-8 0"/></svg>
+              <svg class="ic-mini" viewBox="0 0 24 24"><path d="M12 2v6M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l1.41 1.41M22 22H2M8 6l4-4 4 4M16 18a4 4 0 0 0-8 0"/></svg>
               Nascer <b id="nascerSol">--:--</b>
             </span>
             <span>
-              <svg class="ic-mini" viewBox="0 0 24 24"><path d="M12 10V2M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M16 6l-4 4-4-4M16 18a4 4 0 0 0-8 0"/></svg>
+              <svg class="ic-mini" viewBox="0 0 24 24"><path d="M12 10V2M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l1.41 1.41M22 22H2M16 6l-4 4-4-4M16 18a4 4 0 0 0-8 0"/></svg>
               Pôr <b id="porSol">--:--</b>
             </span>
             <span class="qualidade-ar" id="qualidadeAr">Ar: carregando…</span>
@@ -77,6 +77,7 @@
           <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
           <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
           <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+          <button class="indicador-tela" type="button" data-tela="6" aria-label="Galeria de imagens"></button>
         </nav>
       </div>
 
@@ -124,6 +125,7 @@
       <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
       <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
       <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+      <button class="indicador-tela" type="button" data-tela="6" aria-label="Galeria de imagens"></button>
     </nav>
   </section>
 
@@ -198,6 +200,7 @@
       <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
       <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
       <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+      <button class="indicador-tela" type="button" data-tela="6" aria-label="Galeria de imagens"></button>
     </nav>
   </section>
 
@@ -242,6 +245,7 @@
       <button class="indicador-tela ativo" type="button" data-tela="3" aria-label="Cronômetro" aria-current="page"></button>
       <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
       <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+      <button class="indicador-tela" type="button" data-tela="6" aria-label="Galeria de imagens"></button>
     </nav>
   </section>
 
@@ -284,6 +288,7 @@
       <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
       <button class="indicador-tela ativo" type="button" data-tela="4" aria-label="YouTube" aria-current="page"></button>
       <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+      <button class="indicador-tela" type="button" data-tela="6" aria-label="Galeria de imagens"></button>
     </nav>
   </section>
 
@@ -340,6 +345,69 @@
       <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
       <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
       <button class="indicador-tela ativo" type="button" data-tela="5" aria-label="Rede" aria-current="page"></button>
+      <button class="indicador-tela" type="button" data-tela="6" aria-label="Galeria de imagens"></button>
+    </nav>
+  </section>
+
+  <!-- TELA 6: IMAGENS (CARROSSEL FULL SCREEN) -->
+  <section class="pagina pagina-extra pagina-imagens" aria-labelledby="tituloImagens">
+    <header class="cabecalho-pagina">
+      <div class="titulo-com-icone">
+        <span class="badge-icone" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </span>
+        <div>
+          <h1 id="tituloImagens">Imagens</h1>
+          <p>Slides da pasta img-carrossel</p>
+        </div>
+      </div>
+      <div class="acoes-cabecalho-imagens">
+        <button id="ativarFullscreenImagens" class="botao-principal btn-com-icone" type="button">
+          <svg class="ic-btn" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          Tela cheia
+        </button>
+      </div>
+    </header>
+
+    <main class="conteudo-pagina conteudo-imagens">
+      <div class="visor-carrossel" id="visorCarrossel" aria-live="polite">
+        <img id="imagemAtual" src="" alt="Slide do carrossel" hidden>
+        <div id="placeholderImagens" class="placeholder-imagens">
+          <p>Nenhuma imagem carregada.</p>
+          <span>Coloque fotos na pasta <b>img-carrossel</b> e execute o <b>EnviarAtualizacao.bat</b>, ou selecione arquivos manualmente abaixo.</span>
+        </div>
+        <button id="btnImgAnterior" class="controle-slide anterior" type="button" aria-label="Imagem anterior" hidden>‹</button>
+        <button id="btnImgProxima" class="controle-slide proxima" type="button" aria-label="Próxima imagem" hidden>›</button>
+        <div id="contadorImagens" class="contador-imagens" hidden>1 / 1</div>
+      </div>
+
+      <div class="barra-ferramentas-imagens">
+        <button id="btnPausarCarrossel" class="botao-secundario btn-com-icone" type="button">Pausar</button>
+        <label class="seletor-tempo-slide">
+          Tempo:
+          <select id="tempoSlide">
+            <option value="5000">5s</option>
+            <option value="10000" selected>10s</option>
+            <option value="15000">15s</option>
+            <option value="30000">30s</option>
+          </select>
+        </label>
+        <label class="botao-secundario btn-com-icone" style="cursor:pointer">
+          Adicionar fotos
+          <input id="inputFotosLocais" type="file" accept="image/*" multiple hidden>
+        </label>
+      </div>
+      <p id="estadoImagens" class="estado-pagina" role="status"></p>
+    </main>
+
+    <nav class="indicadores-tela" aria-label="Telas do painel">
+      <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
+      <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
+      <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
+      <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
+      <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
+      <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+      <button class="indicador-tela ativo" type="button" data-tela="6" aria-label="Galeria de imagens" aria-current="page"></button>
     </nav>
   </section>
 </div>

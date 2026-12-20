@@ -47,12 +47,14 @@ final class PanelHttpServer {
     private static final String TAG = "PainelServer";
     private static final int PORT = 8765;
     private static final int MAX_REQUEST_BYTES = 8192;
-    private static final int MAX_UPDATE_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_UPDATE_FILE_BYTES = 1024 * 1024;
+    private static final int MAX_UPDATE_BYTES = 25 * 1024 * 1024;
+    private static final int MAX_UPDATE_FILE_BYTES = 10 * 1024 * 1024;
     private static final int MAX_HEADER_BYTES = 16384;
     private static final int MAX_YOUTUBE_URL_LENGTH = 2048;
+    private static final int MAX_MESSAGE_LENGTH = 1000;
     private static final String UPDATE_PATH = "/api/update";
     private static final String YOUTUBE_PATH = "/api/youtube";
+    private static final String MESSAGE_PATH = "/api/message";
     private static final String PREFS_NAME = "notification_relay";
     private static final String TOKEN_KEY = "api_token";
 
@@ -60,6 +62,7 @@ final class PanelHttpServer {
         void onStateChanged(boolean running);
         void onWebAssetsUpdated();
         void onYoutubeLinkReceived(String link);
+        void onMessageReceived(String message, String title);
     }
 
     private final Context appContext;
@@ -250,8 +253,9 @@ final class PanelHttpServer {
             }
             boolean updateRequest = UPDATE_PATH.equals(requestParts[1]);
             boolean youtubeRequest = YOUTUBE_PATH.equals(requestParts[1]);
+            boolean messageRequest = MESSAGE_PATH.equals(requestParts[1]);
             if (!"POST".equals(requestParts[0])
-                    || (!updateRequest && !youtubeRequest)) {
+                    || (!updateRequest && !youtubeRequest && !messageRequest)) {
                 sendResponse(output, 404, "Not Found", "{\"error\":\"not found\"}");
                 return;
             }
@@ -279,7 +283,7 @@ final class PanelHttpServer {
                         "{\"error\":\"expected application/zip\"}");
                 return;
             }
-            if (youtubeRequest
+            if ((youtubeRequest || messageRequest)
                     && (contentType == null
                     || !contentType.toLowerCase(Locale.ROOT)
                     .startsWith("application/json"))) {
@@ -319,9 +323,51 @@ final class PanelHttpServer {
                 handleYoutubeLink(body, output);
                 return;
             }
+            if (messageRequest) {
+                handleMessage(body, output);
+            }
         } catch (IOException error) {
             Log.w(TAG, "Could not process panel request", error);
         }
+    }
+
+    private void handleMessage(byte[] body, BufferedOutputStream output) throws IOException {
+        JSONObject payload;
+        try {
+            payload = new JSONObject(new String(body, StandardCharsets.UTF_8));
+        } catch (JSONException error) {
+            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid JSON\"}");
+            return;
+        }
+
+        Object messageValue = payload.opt("message");
+        if (!(messageValue instanceof String)) {
+            messageValue = payload.opt("mensagem");
+        }
+        if (!(messageValue instanceof String)) {
+            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid message\"}");
+            return;
+        }
+        String message = ((String) messageValue).trim();
+        if (message.isEmpty() || message.length() > MAX_MESSAGE_LENGTH) {
+            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid message size\"}");
+            return;
+        }
+
+        String title = "";
+        Object titleValue = payload.opt("title");
+        if (!(titleValue instanceof String)) {
+            titleValue = payload.opt("titulo");
+        }
+        if (titleValue instanceof String) {
+            title = ((String) titleValue).trim();
+            if (title.length() > 120) {
+                title = title.substring(0, 120);
+            }
+        }
+
+        stateListener.onMessageReceived(message, title);
+        sendResponse(output, 202, "Accepted", "{\"received\":true}");
     }
 
     private void handleYoutubeLink(byte[] body, BufferedOutputStream output) throws IOException {
@@ -395,12 +441,24 @@ final class PanelHttpServer {
                 while ((entry = zip.getNextEntry()) != null) {
                     String fileName = entry.getName();
                     if (entry.isDirectory()
-                            || !isAllowedWebAsset(fileName)
-                            || !receivedFiles.add(fileName)) {
+                            || !isAllowedWebAsset(fileName)) {
                         throw new IOException("Unexpected file in update archive");
                     }
 
-                    File outputFile = new File(stagingDirectory, fileName);
+                    String normalizedName = normalizeAssetPath(fileName);
+                    if (normalizedName == null || !receivedFiles.add(normalizedName)) {
+                        throw new IOException("Unexpected file in update archive");
+                    }
+                    File outputFile = new File(stagingDirectory, normalizedName);
+                    File stagingCanonical = stagingDirectory.getCanonicalFile();
+                    File outputCanonical = outputFile.getCanonicalFile();
+                    if (!outputCanonical.getPath().startsWith(stagingCanonical.getPath() + File.separator)) {
+                        throw new SecurityException("Zip slip detected");
+                    }
+                    File parentDir = outputFile.getParentFile();
+                    if (parentDir != null && !parentDir.exists() && !parentDir.mkdirs()) {
+                        throw new IOException("Could not create asset subdirectory");
+                    }
                     long fileBytes = 0;
                     try (FileOutputStream fileOutput = new FileOutputStream(outputFile)) {
                         int bytesRead;
@@ -419,8 +477,7 @@ final class PanelHttpServer {
                     }
                     zip.closeEntry();
                 }
-                if (receivedFiles.size() != 3
-                        || !receivedFiles.contains("index.html")
+                if (!receivedFiles.contains("index.html")
                         || !receivedFiles.contains("script.js")
                         || !receivedFiles.contains("style.css")) {
                     throw new IOException("Update archive is missing web assets");
@@ -464,16 +521,37 @@ final class PanelHttpServer {
         }
     }
 
-    private void deleteFile(File file) {
-        if (file.exists() && !file.delete()) {
-            Log.w(TAG, "Could not remove temporary file: " + file.getName());
+    private String normalizeAssetPath(String fileName) {
+        if (fileName == null) {
+            return null;
         }
+        String normalized = fileName.replace('\\', '/');
+        while (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        if (normalized.startsWith("/") || normalized.contains("..")) {
+            return null;
+        }
+        return normalized;
     }
 
     private boolean isAllowedWebAsset(String fileName) {
-        return "index.html".equals(fileName)
-                || "script.js".equals(fileName)
-                || "style.css".equals(fileName);
+        String normalized = normalizeAssetPath(fileName);
+        if (normalized == null) {
+            return false;
+        }
+        if ("index.html".equals(normalized)
+                || "script.js".equals(normalized)
+                || "style.css".equals(normalized)) {
+            return true;
+        }
+        if (normalized.startsWith("img-carrossel/") && !normalized.endsWith("/")) {
+            String lower = normalized.toLowerCase(Locale.ROOT);
+            return lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                    || lower.endsWith(".png") || lower.endsWith(".webp")
+                    || lower.endsWith(".gif") || lower.endsWith(".avif");
+        }
+        return false;
     }
 
     private boolean deleteDirectory(File directory) {

@@ -27,6 +27,14 @@ try {
         }
     }
 
+    $carouselDir = Join-Path $PSScriptRoot 'img-carrossel'
+    $carouselFiles = @()
+    if (Test-Path -LiteralPath $carouselDir -PathType Container) {
+        $carouselFiles = Get-ChildItem -LiteralPath $carouselDir -File -Recurse |
+            Where-Object { $_.Extension -match '^\.(jpe?g|png|webp|gif|avif)$' } |
+            Sort-Object FullName
+    }
+
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zipPath = Join-Path ([IO.Path]::GetTempPath()) (
@@ -43,9 +51,20 @@ try {
                 $name,
                 [IO.Compression.CompressionLevel]::Optimal)
         }
+
+        foreach ($imgFile in $carouselFiles) {
+            $relativePath = [IO.Path]::GetRelativePath($PSScriptRoot, $imgFile.FullName) -replace '\\', '/'
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive,
+                $imgFile.FullName,
+                $relativePath,
+                [IO.Compression.CompressionLevel]::Optimal)
+        }
     } finally {
         $archive.Dispose()
     }
+
+    Write-Host ("Pacote pronto: 3 arquivos base + {0} imagem(ns) de img-carrossel." -f $carouselFiles.Count) -ForegroundColor Gray
 
     $headers = @{ Authorization = "Bearer $token" }
     $defaultProxy = [Net.WebRequest]::DefaultWebProxy
@@ -57,7 +76,7 @@ try {
             -Headers $headers `
             -ContentType 'application/zip' `
             -InFile $zipPath `
-            -TimeoutSec 30
+            -TimeoutSec 60
     } finally {
         [Net.WebRequest]::DefaultWebProxy = $defaultProxy
     }
@@ -83,4 +102,3 @@ try {
         Remove-Item -LiteralPath $zipPath -Force
     }
 }
-

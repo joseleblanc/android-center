@@ -971,3 +971,105 @@ clima(); noticias(); manterTela();
 setInterval(clima, CFG.climaMin*60000);
 setInterval(noticias, CFG.noticiasMin*60000);
 
+// ===== CARROSSEL DE IMAGENS FULL SCREEN =====
+let listaImagensCarrossel = [];
+let indiceImagemAtual = 0;
+let carrosselPausado = false;
+let timerCarrossel = null;
+
+function atualizarExibicaoImagem(){
+  const img = $('imagemAtual');
+  const placeholder = $('placeholderImagens');
+  const contador = $('contadorImagens');
+  const btnAnt = $('btnImgAnterior');
+  const btnProx = $('btnImgProxima');
+
+  if(!listaImagensCarrossel.length){
+    img.hidden = true;
+    placeholder.hidden = false;
+    contador.hidden = true;
+    btnAnt.hidden = true;
+    btnProx.hidden = true;
+    return;
+  }
+
+  indiceImagemAtual = (indiceImagemAtual + listaImagensCarrossel.length) % listaImagensCarrossel.length;
+  img.src = listaImagensCarrossel[indiceImagemAtual];
+  img.hidden = false;
+  placeholder.hidden = true;
+  contador.textContent = `${indiceImagemAtual + 1} / ${listaImagensCarrossel.length}`;
+  contador.hidden = false;
+  const temVarias = listaImagensCarrossel.length > 1;
+  btnAnt.hidden = !temVarias;
+  btnProx.hidden = !temVarias;
+}
+
+function reiniciarTimerCarrossel(){
+  if(timerCarrossel) clearInterval(timerCarrossel);
+  if(carrosselPausado || listaImagensCarrossel.length < 2) return;
+  const intervalo = Number($('tempoSlide').value) || 10000;
+  timerCarrossel = setInterval(()=>{
+    indiceImagemAtual++;
+    atualizarExibicaoImagem();
+  }, intervalo);
+}
+
+// Permite ao app Android ou script injetar a lista de imagens da pasta img-carrossel/
+window.receberListaImagens = urls => {
+  if(!Array.isArray(urls)) return;
+  listaImagensCarrossel = urls.filter(u => typeof u === 'string' && u.trim());
+  indiceImagemAtual = 0;
+  atualizarExibicaoImagem();
+  reiniciarTimerCarrossel();
+  $('estadoImagens').textContent = `${listaImagensCarrossel.length} imagem(ns) carregada(s).`;
+};
+
+$('btnImgAnterior').onclick = ()=>{
+  indiceImagemAtual--;
+  atualizarExibicaoImagem();
+  reiniciarTimerCarrossel();
+};
+$('btnImgProxima').onclick = ()=>{
+  indiceImagemAtual++;
+  atualizarExibicaoImagem();
+  reiniciarTimerCarrossel();
+};
+$('btnPausarCarrossel').onclick = ()=>{
+  carrosselPausado = !carrosselPausado;
+  $('btnPausarCarrossel').textContent = carrosselPausado ? 'Retomar' : 'Pausar';
+  reiniciarTimerCarrossel();
+};
+$('tempoSlide').addEventListener('change', reiniciarTimerCarrossel);
+
+// Seleção manual de imagens pelo dispositivo
+$('inputFotosLocais').addEventListener('change', e=>{
+  const arquivos = [...(e.target.files || [])];
+  if(!arquivos.length) return;
+  const novasUrls = arquivos.map(arq => URL.createObjectURL(arq));
+  listaImagensCarrossel = novasUrls;
+  indiceImagemAtual = 0;
+  atualizarExibicaoImagem();
+  reiniciarTimerCarrossel();
+  $('estadoImagens').textContent = `${novasUrls.length} foto(s) selecionada(s) localmente.`;
+});
+
+// Tela cheia (com fallback CSS caso a WebView bloqueie Fullscreen API)
+$('ativarFullscreenImagens').onclick = async ()=>{
+  const visor = $('visorCarrossel');
+  try{
+    if(!document.fullscreenElement && visor.requestFullscreen){
+      await visor.requestFullscreen();
+    }else if(document.fullscreenElement){
+      await document.exitFullscreen();
+    }else{
+      visor.classList.toggle('tela-cheia-fallback');
+    }
+  }catch(e){
+    visor.classList.toggle('tela-cheia-fallback');
+  }
+};
+$('visorCarrossel').addEventListener('click', e=>{
+  if(e.target === $('imagemAtual') && $('visorCarrossel').classList.contains('tela-cheia-fallback')){
+    $('visorCarrossel').classList.remove('tela-cheia-fallback');
+  }
+});

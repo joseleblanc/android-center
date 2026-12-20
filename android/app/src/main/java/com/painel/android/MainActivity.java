@@ -30,6 +30,7 @@ import android.widget.Toast;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewClientCompat;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -37,7 +38,11 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 public class MainActivity extends Activity {
@@ -58,6 +63,8 @@ public class MainActivity extends Activity {
     private boolean pageReady;
     private boolean reloadPending;
     private String pendingYoutubeLink;
+    private String pendingMessage;
+    private String pendingMessageTitle;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -80,6 +87,11 @@ public class MainActivity extends Activity {
                     @Override
                     public void onYoutubeLinkReceived(String link) {
                         runOnUiThread(() -> MainActivity.this.onYoutubeLinkReceived(link));
+                    }
+
+                    @Override
+                    public void onMessageReceived(String message, String title) {
+                        runOnUiThread(() -> MainActivity.this.onMessageReceived(message, title));
                     }
                 });
         try {
@@ -165,7 +177,9 @@ public class MainActivity extends Activity {
                 if (isPanelAssetUrl(Uri.parse(url))) {
                     pageReady = true;
                     updateServerIndicator(panelServer.isRunning());
+                    sendCarouselImages();
                     flushPendingYoutubeLink();
+                    flushPendingMessage();
                 }
             }
         });
@@ -221,6 +235,50 @@ public class MainActivity extends Activity {
             panelServer.stop();
         }
         super.onDestroy();
+    }
+
+    private void sendCarouselImages() {
+        if (!isPanelPageReady()) {
+            return;
+        }
+        File carouselDir = new File(getFilesDir(), "web-assets/img-carrossel");
+        List<String> relativePaths = new ArrayList<>();
+        collectCarouselImages(carouselDir, "img-carrossel", relativePaths);
+        Collections.sort(relativePaths);
+
+        JSONArray jsonArray = new JSONArray();
+        for (String path : relativePaths) {
+            jsonArray.put(path);
+        }
+        webView.evaluateJavascript(
+                "if (typeof window.receberListaImagens === 'function') {"
+                        + "window.receberListaImagens(" + jsonArray.toString() + ");}",
+                null);
+    }
+
+    private void collectCarouselImages(File dir, String prefix, List<String> out) {
+        if (dir == null || !dir.isDirectory()) {
+            return;
+        }
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File file : files) {
+            String path = prefix + "/" + file.getName();
+            if (file.isDirectory()) {
+                collectCarouselImages(file, path, out);
+            } else if (file.isFile() && isImageFile(file.getName())) {
+                out.add(path);
+            }
+        }
+    }
+
+    private boolean isImageFile(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+                || lower.endsWith(".png") || lower.endsWith(".webp")
+                || lower.endsWith(".gif") || lower.endsWith(".avif");
     }
 
     private boolean handlePanelUrl(Uri uri) {
@@ -412,19 +470,41 @@ public class MainActivity extends Activity {
     }
 
     private boolean isOverridableAsset(String path) {
-        return "index.html".equals(path)
+        if ("index.html".equals(path)
                 || "script.js".equals(path)
-                || "style.css".equals(path);
+                || "style.css".equals(path)) {
+            return true;
+        }
+        return path != null && path.startsWith("img-carrossel/") && !path.contains("..");
     }
 
     private String getAssetMimeType(String path) {
-        if ("index.html".equals(path)) {
+        String lower = path == null ? "" : path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".html")) {
             return "text/html";
         }
-        if ("script.js".equals(path)) {
+        if (lower.endsWith(".js")) {
             return "application/javascript";
         }
-        return "text/css";
+        if (lower.endsWith(".css")) {
+            return "text/css";
+        }
+        if (lower.endsWith(".png")) {
+            return "image/png";
+        }
+        if (lower.endsWith(".webp")) {
+            return "image/webp";
+        }
+        if (lower.endsWith(".gif")) {
+            return "image/gif";
+        }
+        if (lower.endsWith(".avif")) {
+            return "image/avif";
+        }
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            return "image/jpeg";
+        }
+        return "application/octet-stream";
     }
 
     private void onWebAssetsUpdated() {
@@ -477,6 +557,28 @@ public class MainActivity extends Activity {
                 null);
     }
 
+    private void onMessageReceived(String message, String title) {
+        pendingMessage = message;
+        pendingMessageTitle = title;
+        flushPendingMessage();
+    }
+
+    private void flushPendingMessage() {
+        if (webView == null || !pageReady || pendingMessage == null) {
+            return;
+        }
+        String message = pendingMessage;
+        String title = pendingMessageTitle == null ? "" : pendingMessageTitle;
+        pendingMessage = null;
+        pendingMessageTitle = null;
+        webView.evaluateJavascript(
+                "if (typeof window.receberMensagem === 'function') {"
+                        + "window.receberMensagem("
+                        + JSONObject.quote(message) + ","
+                        + JSONObject.quote(title) + ");}",
+                null);
+    }
+
     private void onServerStateChanged(boolean running) {
         runOnUiThread(() -> updateServerIndicator(running));
     }
@@ -495,12 +597,14 @@ public class MainActivity extends Activity {
         }
         String endpoint = panelServer.getEndpointText();
         String token = panelServer.getToken();
-        String details = "Este servidor local permite atualizar os arquivos do painel "
-                + "e enviar links do YouTube pelo PC."
+        String details = "Este servidor local permite atualizar os arquivos do painel, "
+                + "enviar links do YouTube e enviar mensagens pelo PC."
                 + "\n\nPara atualizar os arquivos do painel, use EnviarAtualizacao.bat "
                 + "com este endereço e Authorization. O destino será /api/update."
                 + "\n\nPara enviar um link do YouTube, use EnviarLinkYoutube.bat "
                 + "com este endereço e Authorization. O destino será /api/youtube."
+                + "\n\nPara enviar uma mensagem ao painel, faça POST em /api/message "
+                + "com JSON {\"titulo\":\"...\",\"mensagem\":\"...\"}."
                 + "\n\nO Authorization é solicitado em cada execução e não é salvo pelos utilitários."
                 + "\n\nPara atualizar o app, baixe e instale manualmente o APK pelo "
                 + "artefato da execução mais recente em GitHub Actions."
@@ -508,7 +612,7 @@ public class MainActivity extends Activity {
                 + "\n\nEndereço do servidor:\n"
                 + endpoint
                 + "\n\nCabeçalho Authorization:\nBearer " + token
-                + "\n\nUse a mesma credencial nos dois utilitários do PC.";
+                + "\n\nUse a mesma credencial nos utilitários do PC.";
 
         new AlertDialog.Builder(this)
                 .setTitle(panelServer.isRunning()
