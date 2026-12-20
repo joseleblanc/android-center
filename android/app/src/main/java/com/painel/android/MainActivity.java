@@ -37,12 +37,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
-import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
     private static final String ASSET_URL =
@@ -56,12 +52,8 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
 
     private WebView webView;
-    private NotificationRelayServer notificationServer;
+    private PanelHttpServer panelServer;
     private WifiCredentialStore wifiCredentialStore;
-    private ScheduledExecutorService notificationPoller;
-    private final ArrayDeque<String[]> pendingNotifications = new ArrayDeque<>();
-    private volatile boolean activityResumed;
-    private volatile int pollGeneration;
     private boolean pageReady;
     private boolean reloadPending;
     private String pendingYoutubeLink;
@@ -72,8 +64,8 @@ public class MainActivity extends Activity {
         hideSystemUi();
         wifiCredentialStore = new WifiCredentialStore(this);
 
-        notificationServer = new NotificationRelayServer(this,
-                new NotificationRelayServer.StateListener() {
+        panelServer = new PanelHttpServer(this,
+                new PanelHttpServer.StateListener() {
                     @Override
                     public void onStateChanged(boolean running) {
                         onServerStateChanged(running);
@@ -90,7 +82,7 @@ public class MainActivity extends Activity {
                     }
                 });
         try {
-            notificationServer.start();
+            panelServer.start();
         } catch (IOException error) {
             Toast.makeText(this, "Não foi possível iniciar o servidor na porta 8765.",
                     Toast.LENGTH_LONG).show();
@@ -171,8 +163,7 @@ public class MainActivity extends Activity {
                 super.onPageFinished(view, url);
                 if (isPanelAssetUrl(Uri.parse(url))) {
                     pageReady = true;
-                    updateServerIndicator(notificationServer.isRunning());
-                    flushPendingNotifications();
+                    updateServerIndicator(panelServer.isRunning());
                     flushPendingYoutubeLink();
                 }
             }
@@ -196,8 +187,6 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         hideSystemUi();
-        activityResumed = true;
-        startNotificationPolling();
         if (reloadPending) {
             reloadUpdatedPanel();
         }
@@ -219,18 +208,9 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onPause() {
-        activityResumed = false;
-        stopNotificationPolling();
-        pendingNotifications.clear();
-        super.onPause();
-    }
-
-    @Override
     protected void onDestroy() {
-        stopNotificationPolling();
-        if (notificationServer != null) {
-            notificationServer.stop();
+        if (panelServer != null) {
+            panelServer.stop();
         }
         super.onDestroy();
     }
@@ -459,72 +439,6 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(IMMERSIVE_FLAGS);
     }
 
-    private void startNotificationPolling() {
-        if (notificationPoller != null || notificationServer == null) {
-            return;
-        }
-
-        long[] lastNotificationId = {notificationServer.getLatestId()};
-        int generation = ++pollGeneration;
-        notificationPoller = Executors.newSingleThreadScheduledExecutor();
-        notificationPoller.scheduleWithFixedDelay(() -> {
-            if (generation != pollGeneration || !activityResumed) {
-                return;
-            }
-            for (NotificationRelayServer.RelayNotification notification
-                    : notificationServer.getNotificationsAfter(lastNotificationId[0])) {
-                lastNotificationId[0] = notification.id;
-                dispatchNotification(
-                        generation,
-                        notification.sender,
-                        notification.message);
-            }
-        }, 0, 500, TimeUnit.MILLISECONDS);
-    }
-
-    private void stopNotificationPolling() {
-        if (notificationPoller != null) {
-            pollGeneration++;
-            notificationPoller.shutdownNow();
-            notificationPoller = null;
-        }
-    }
-
-    private void dispatchNotification(int generation, String sender, String message) {
-        runOnUiThread(() -> {
-            if (activityResumed && generation == pollGeneration) {
-                showWhatsAppNotification(sender, message);
-            }
-        });
-    }
-
-    private void showWhatsAppNotification(String sender, String message) {
-        if (webView == null) {
-            return;
-        }
-        if (!pageReady) {
-            if (pendingNotifications.size() == 20) {
-                pendingNotifications.removeFirst();
-            }
-            pendingNotifications.addLast(new String[]{sender, message});
-            return;
-        }
-
-        String payload = "{\"de\":" + JSONObject.quote(sender)
-                + ",\"texto\":" + JSONObject.quote(message) + "}";
-        webView.evaluateJavascript(
-                "if (typeof window.receber === 'function') window.receber("
-                        + JSONObject.quote(payload) + ");",
-                null);
-    }
-
-    private void flushPendingNotifications() {
-        while (!pendingNotifications.isEmpty()) {
-            String[] notification = pendingNotifications.removeFirst();
-            showWhatsAppNotification(notification[0], notification[1]);
-        }
-    }
-
     private void handleIncomingYoutubeIntent(Intent intent) {
         if (intent == null
                 || !Intent.ACTION_SEND.equals(intent.getAction())
@@ -568,27 +482,28 @@ public class MainActivity extends Activity {
     }
 
     private void showConnectionDialog() {
-        if (isFinishing() || notificationServer == null) {
+        if (isFinishing() || panelServer == null) {
             return;
         }
-        String endpoint = notificationServer.getEndpointText();
-        String token = notificationServer.getToken();
-        String details = "No MacroDroid, configure uma solicitação HTTP POST para:\n\n"
-                + endpoint
-                + "\n\nCabeçalho Authorization:\nBearer " + token
-                + "\n\nCabeçalho Content-Type:\napplication/json"
-                + "\n\nCorpo JSON:\n{\"de\":\"Nome\",\"texto\":\"Mensagem\"}"
-                + "\n\nPara atualizar os arquivos do painel pelo PC, use este mesmo endereço "
-                + "no atualizador e ele trocará /api/whatsapp por /api/update. Use o mesmo "
-                + "Authorization."
-                + "\n\nPara enviar um link do YouTube pelo PC, use EnviarLinkYoutube.bat "
+        String endpoint = panelServer.getEndpointText();
+        String token = panelServer.getToken();
+        String details = "Este servidor local permite atualizar os arquivos do painel "
+                + "e enviar links do YouTube pelo PC."
+                + "\n\nPara atualizar os arquivos do painel, use EnviarAtualizacao.bat "
+                + "com este endereço e Authorization. O destino será /api/update."
+                + "\n\nPara enviar um link do YouTube, use EnviarLinkYoutube.bat "
                 + "com este endereço e Authorization. O destino será /api/youtube."
+                + "\n\nO Authorization é solicitado em cada execução e não é salvo pelos utilitários."
                 + "\n\nPara atualizar o app, baixe e instale manualmente o APK pelo "
                 + "artefato da execução mais recente em GitHub Actions."
-                + "\n\nMantenha o Painel aberto para receber alertas e atualizações.";
+                + "\n\nMantenha o Painel aberto para envio pelo PC."
+                + "\n\nEndereço do servidor:\n"
+                + endpoint
+                + "\n\nCabeçalho Authorization:\nBearer " + token
+                + "\n\nUse a mesma credencial nos dois utilitários do PC.";
 
         new AlertDialog.Builder(this)
-                .setTitle(notificationServer.isRunning()
+                .setTitle(panelServer.isRunning()
                         ? "Servidor do painel ativo"
                         : "Servidor do painel indisponível")
                 .setMessage(details)

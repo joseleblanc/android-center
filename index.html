@@ -4,269 +4,354 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Painel</title>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="carrossel-telas" id="carrosselTelas">
-<section class="pagina pagina-inicio">
-<div class="tela">
-<main>
-  <section class="relogio">
-    <div class="hora" id="hora">--:--</div>
-    <div class="data" id="data"></div>
-    <div class="agora">
-      <div class="icone" id="icone">…</div>
-      <div>
-        <div class="temp" id="temp">--°</div>
-        <div class="desc" id="desc">Carregando</div>
-        <div class="local" id="local"></div>
+
+  <!-- TELA 0: INÍCIO -->
+  <section class="pagina pagina-inicio">
+    <div class="tela">
+      <main>
+        <section class="relogio">
+          <div class="hora" id="hora">--:--</div>
+          <div class="data" id="data"></div>
+          <div class="agora">
+            <div class="icone" id="icone">⛅</div>
+            <div class="agora-info">
+              <div class="temp" id="temp">--°</div>
+              <div class="desc" id="desc">Carregando</div>
+              <div class="local" id="local"></div>
+            </div>
+          </div>
+          <div class="detalhes" id="detalhes"></div>
+          <div class="dados-ambientais" id="dadosAmbientais" aria-live="polite">
+            <span>
+              <svg class="ic-mini" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+              UV <b id="uvAgora">--</b> · máx. <b id="uvMaximo">--</b>
+            </span>
+            <span>
+              <svg class="ic-mini" viewBox="0 0 24 24"><path d="M12 2v6M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M8 6l4-4 4 4M16 18a4 4 0 0 0-8 0"/></svg>
+              Nascer <b id="nascerSol">--:--</b>
+            </span>
+            <span>
+              <svg class="ic-mini" viewBox="0 0 24 24"><path d="M12 10V2M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M16 6l-4 4-4-4M16 18a4 4 0 0 0-8 0"/></svg>
+              Pôr <b id="porSol">--:--</b>
+            </span>
+            <span class="qualidade-ar" id="qualidadeAr">Ar: carregando…</span>
+          </div>
+        </section>
+
+        <section class="previsao">
+          <div class="controles-painel">
+            <div class="atualizado" id="atualizado"></div>
+            <div class="status-pill">
+              <div class="ponto" id="ponto" title="Servidor desconectado"></div>
+            </div>
+            <button class="configuracao" id="configuracao" aria-label="Mostrar dados de conexão">
+              <svg class="ic-btn" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09c-.74-.02-1.25.4-1.51 1z"/></svg>
+              Conexão
+            </button>
+          </div>
+          <div class="dias" id="dias"></div>
+          <section class="anotacoes" aria-labelledby="tituloAnotacoes">
+            <div class="anotacoes-cabecalho">
+              <label id="tituloAnotacoes" for="textoAnotacoes">Anotações</label>
+              <span id="estadoAnotacoes" role="status">Salvamento local ativo</span>
+            </div>
+            <textarea id="textoAnotacoes" rows="3" placeholder="Escreva uma anotação..."></textarea>
+          </section>
+        </section>
+      </main>
+
+      <div class="acoes-inicio">
+        <button class="dica" id="dica">
+          Arraste para ver as notícias
+          <svg class="ic-mini" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <nav class="indicadores-tela" aria-label="Telas do painel">
+          <button class="indicador-tela ativo" type="button" data-tela="0" aria-label="Painel principal" aria-current="page"></button>
+          <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
+          <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
+          <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
+          <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
+          <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+        </nav>
       </div>
-    </div>
-    <div class="detalhes" id="detalhes"></div>
-    <div class="dados-ambientais" id="dadosAmbientais" aria-live="polite">
-      <span>UV agora <b id="uvAgora">--</b> · máx. <b id="uvMaximo">--</b></span>
-      <span>Nascer do sol <b id="nascerSol">--:--</b></span>
-      <span>Pôr do sol <b id="porSol">--:--</b></span>
-      <span class="qualidade-ar" id="qualidadeAr">Ar: carregando…</span>
+
+      <footer class="noticias">
+        <div class="selo"><span class="selo-dot"></span>Notícias</div>
+        <div class="faixa"><div class="trilho" id="trilho"><span>Buscando notícias…</span></div></div>
+      </footer>
     </div>
   </section>
-  <section class="previsao">
-    <div class="controles-painel">
-      <div class="atualizado" id="atualizado"></div>
-      <div class="ponto" id="ponto" title="Alertas desconectados"></div>
-      <button class="zap" id="zap" hidden></button>
-      <button class="configuracao" id="configuracao" aria-label="Configurar conexão do MacroDroid">Conexão</button>
-    </div>
-    <div class="dias" id="dias"></div>
-    <div class="mensagens" id="mensagens" hidden aria-live="polite">
-      <div class="mensagem">
-        <div class="mensagem-cabecalho">WhatsApp · <b id="mensagemDe"></b></div>
-        <div class="mensagem-texto" id="mensagemTexto"></div>
+
+  <!-- TELA 1: COTAÇÕES -->
+  <section class="pagina pagina-extra pagina-moedas" aria-labelledby="tituloMoedas">
+    <header class="cabecalho-pagina">
+      <div class="titulo-com-icone">
+        <span class="badge-icone" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        </span>
+        <div>
+          <h1 id="tituloMoedas">Cotações</h1>
+          <p>Valores de referência em reais</p>
+        </div>
       </div>
-    </div>
+      <span class="arraste-lateral">Deslize ↔</span>
+    </header>
+    <main class="conteudo-pagina">
+      <fieldset class="seletor-moedas">
+        <legend>Escolha uma moeda</legend>
+        <div class="opcoes-moedas" id="opcoesMoedas"></div>
+      </fieldset>
+      <div class="linha-cotacoes">
+        <p id="statusCotacoes" role="status">Selecione uma moeda para consultar.</p>
+        <button id="atualizarCotacoes" class="btn-com-icone" type="button">
+          <svg class="ic-btn" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          Atualizar
+        </button>
+      </div>
+      <div class="lista-cotacoes" id="listaCotacoes"></div>
+      <p class="rotulo-grafico">Variação nos últimos 30 dias</p>
+      <div class="grafico-cotacoes" id="graficoCotacoes"></div>
+    </main>
+    <nav class="indicadores-tela" aria-label="Telas do painel">
+      <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
+      <button class="indicador-tela ativo" type="button" data-tela="1" aria-label="Cotações" aria-current="page"></button>
+      <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
+      <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
+      <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
+      <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+    </nav>
   </section>
-</main>
-<div class="acoes-inicio">
-  <button class="dica" id="dica">Arraste para ver as notícias<span>⌄</span></button>
-  <nav class="indicadores-tela" aria-label="Telas do painel">
-    <button class="indicador-tela ativo" type="button" data-tela="0" aria-label="Painel principal" aria-current="page"></button>
-    <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
-    <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
-    <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
-    <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
-    <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
-  </nav>
-</div>
-<footer class="noticias">
-  <div class="selo">Notícias</div>
-  <div class="faixa"><div class="trilho" id="trilho"><span>Buscando notícias…</span></div></div>
-</footer>
-</div>
-</section>
 
-
-
-<section class="pagina pagina-extra pagina-moedas" aria-labelledby="tituloMoedas">
-  <header class="cabecalho-pagina">
-    <div>
-      <h1 id="tituloMoedas">Cotações</h1>
-      <p>Valores de referência em reais</p>
-    </div>
-    <span class="arraste-lateral">Arraste para o lado</span>
-  </header>
-  <main class="conteudo-pagina">
-    <fieldset class="seletor-moedas">
-      <legend>Escolha uma moeda</legend>
-      <div class="opcoes-moedas" id="opcoesMoedas"></div>
-    </fieldset>
-    <div class="linha-cotacoes">
-      <p id="statusCotacoes" role="status">Selecione uma moeda para consultar.</p>
-      <button id="atualizarCotacoes" type="button">Atualizar</button>
-    </div>
-    <div class="lista-cotacoes" id="listaCotacoes"></div>
-    <p class="rotulo-grafico">Variação nos últimos 30 dias</p>
-    <div class="grafico-cotacoes" id="graficoCotacoes"></div>
-  </main>
-  <nav class="indicadores-tela" aria-label="Telas do painel">
-    <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
-    <button class="indicador-tela ativo" type="button" data-tela="1" aria-label="Cotações" aria-current="page"></button>
-    <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
-    <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
-    <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
-    <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
-  </nav>
-</section>
-
-<section class="pagina pagina-extra pagina-calendario" aria-labelledby="tituloCalendario">
-  <header class="cabecalho-pagina">
-    <div>
-      <h1 id="tituloCalendario">Calendário</h1>
-      <p>Seus próximos eventos</p>
-    </div>
-    <button id="adicionarEvento" class="botao-principal" type="button">+ Adicionar evento</button>
-  </header>
-  <main class="conteudo-pagina">
-    <div class="navegacao-mes">
-      <button id="mesAnterior" class="botao-mes" type="button" aria-label="Mês anterior">‹</button>
-      <h2 id="mesAtual"></h2>
-      <button id="mesSeguinte" class="botao-mes" type="button" aria-label="Próximo mês">›</button>
-    </div>
-    <div class="dias-semana" aria-hidden="true">
-      <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
-    </div>
-    <div class="grade-calendario" id="gradeCalendario"></div>
-    <p id="dataSelecionada" class="data-selecionada"></p>
-    <form class="formulario-evento" id="formularioEvento" hidden>
-      <label>
-        Evento
-        <input id="eventoTitulo" name="titulo" type="text" maxlength="80" required placeholder="Ex.: Consulta médica">
-      </label>
-      <div class="campos-data">
+  <!-- TELA 2: CALENDÁRIO -->
+  <section class="pagina pagina-extra pagina-calendario" aria-labelledby="tituloCalendario">
+    <header class="cabecalho-pagina">
+      <div class="titulo-com-icone">
+        <span class="badge-icone" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        </span>
+        <div>
+          <h1 id="tituloCalendario">Calendário</h1>
+          <p>Seus próximos eventos</p>
+        </div>
+      </div>
+      <button id="adicionarEvento" class="botao-principal btn-com-icone" type="button">
+        <svg class="ic-btn" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Adicionar evento
+      </button>
+    </header>
+    <main class="conteudo-pagina">
+      <div class="navegacao-mes">
+        <button id="mesAnterior" class="botao-mes" type="button" aria-label="Mês anterior">
+          <svg class="ic-btn" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <h2 id="mesAtual"></h2>
+        <button id="mesSeguinte" class="botao-mes" type="button" aria-label="Próximo mês">
+          <svg class="ic-btn" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="dias-semana" aria-hidden="true">
+        <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+      </div>
+      <div class="grade-calendario" id="gradeCalendario"></div>
+      <p id="dataSelecionada" class="data-selecionada"></p>
+      <form class="formulario-evento" id="formularioEvento" hidden>
         <label>
-          Data
-          <input id="eventoData" name="data" type="date" required>
+          Evento
+          <input id="eventoTitulo" name="titulo" type="text" maxlength="80" required placeholder="Ex.: Consulta médica">
         </label>
-        <label>
-          Hora (opcional)
-          <input id="eventoHora" name="hora" type="time">
-        </label>
-        <label>
-          Repetição
-          <select id="eventoRecorrencia" name="recorrencia">
-            <option value="nenhuma">Não repetir</option>
-            <option value="mensal">Todo mês</option>
-            <option value="anual">Todo ano</option>
-          </select>
-        </label>
-      </div>
-      <p id="erroEvento" class="mensagem-formulario" role="status"></p>
-      <div class="acoes-formulario">
-        <button class="botao-principal" type="submit">Salvar evento</button>
-        <button id="cancelarEvento" class="botao-secundario" type="button">Cancelar</button>
-      </div>
-    </form>
-    <p id="estadoEventos" class="estado-pagina" role="status"></p>
-    <div class="lista-eventos" id="listaEventos"></div>
-  </main>
-  <nav class="indicadores-tela" aria-label="Telas do painel">
-    <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
-    <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
-    <button class="indicador-tela ativo" type="button" data-tela="2" aria-label="Calendário" aria-current="page"></button>
-    <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
-    <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
-    <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
-  </nav>
-</section>
+        <div class="campos-data">
+          <label>
+            Data
+            <input id="eventoData" name="data" type="date" required>
+          </label>
+          <label>
+            Hora (opcional)
+            <input id="eventoHora" name="hora" type="time">
+          </label>
+          <label>
+            Repetição
+            <select id="eventoRecorrencia" name="recorrencia">
+              <option value="nenhuma">Não repetir</option>
+              <option value="mensal">Todo mês</option>
+              <option value="anual">Todo ano</option>
+            </select>
+          </label>
+        </div>
+        <p id="erroEvento" class="mensagem-formulario" role="status"></p>
+        <div class="acoes-formulario">
+          <button class="botao-principal" type="submit">Salvar evento</button>
+          <button id="cancelarEvento" class="botao-secundario" type="button">Cancelar</button>
+        </div>
+      </form>
+      <p id="estadoEventos" class="estado-pagina" role="status"></p>
+      <div class="lista-eventos" id="listaEventos"></div>
+    </main>
+    <nav class="indicadores-tela" aria-label="Telas do painel">
+      <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
+      <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
+      <button class="indicador-tela ativo" type="button" data-tela="2" aria-label="Calendário" aria-current="page"></button>
+      <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
+      <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
+      <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+    </nav>
+  </section>
 
-<section class="pagina pagina-extra pagina-cronometro" aria-labelledby="tituloCronometro">
-  <header class="cabecalho-pagina">
-    <div>
-      <h1 id="tituloCronometro">Cronômetro</h1>
-      <p>Tempo decorrido e voltas</p>
-    </div>
-    <span class="arraste-lateral">Arraste para o lado</span>
-  </header>
-  <main class="conteudo-pagina conteudo-cronometro">
-    <p id="estadoCronometro" class="estado-pagina" role="status">Pronto para iniciar</p>
-    <div id="mostradorCronometro" class="mostrador-cronometro" role="timer" aria-live="off">00:00:00.00</div>
-    <div class="acoes-cronometro">
-      <button id="iniciarCronometro" class="botao-principal" type="button">Iniciar</button>
-      <button id="pausarCronometro" class="botao-secundario" type="button" disabled>Pausar</button>
-      <button id="marcarVolta" class="botao-secundario" type="button" disabled>Volta</button>
-      <button id="zerarCronometro" class="botao-secundario" type="button">Zerar</button>
-    </div>
-    <ol id="listaVoltas" class="lista-voltas" aria-label="Voltas do cronômetro"></ol>
-  </main>
-  <nav class="indicadores-tela" aria-label="Telas do painel">
-    <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
-    <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
-    <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
-    <button class="indicador-tela ativo" type="button" data-tela="3" aria-label="Cronômetro" aria-current="page"></button>
-    <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
-    <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
-  </nav>
-</section>
-
-<section class="pagina pagina-extra pagina-youtube" aria-labelledby="tituloYoutube">
-  <header class="cabecalho-pagina">
-    <div>
-      <h1 id="tituloYoutube">YouTube</h1>
-      <p>Cole o link ou compartilhe pelo app do YouTube</p>
-    </div>
-    <span class="arraste-lateral">Arraste para o lado</span>
-  </header>
-  <main class="conteudo-pagina conteudo-youtube">
-    <form id="formularioYoutube" class="formulario-youtube">
-      <label for="urlYoutube">Link de um vídeo ou playlist</label>
-      <div class="entrada-youtube">
-        <input id="urlYoutube" type="text" inputmode="url" autocomplete="url"
-          placeholder="Cole aqui um link do YouTube">
-        <button class="botao-principal" type="submit">Carregar</button>
+  <!-- TELA 3: CRONÔMETRO -->
+  <section class="pagina pagina-extra pagina-cronometro" aria-labelledby="tituloCronometro">
+    <header class="cabecalho-pagina">
+      <div class="titulo-com-icone">
+        <span class="badge-icone" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3L2 6M22 6l-3-3M9 2h6"/></svg>
+        </span>
+        <div>
+          <h1 id="tituloCronometro">Cronômetro</h1>
+          <p>Tempo decorrido e voltas</p>
+        </div>
       </div>
-    </form>
-    <p id="estadoYoutube" class="estado-pagina" role="status">Cole um link para começar.</p>
-    <div id="playerYoutube" class="player-youtube">
-      <p>O vídeo ou a playlist aparecerá aqui.</p>
-    </div>
-    <p class="aviso-youtube">Requer internet e interação para iniciar. Alguns vídeos não permitem reprodução incorporada.</p>
-  </main>
-  <nav class="indicadores-tela" aria-label="Telas do painel">
-    <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
-    <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
-    <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
-    <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
-    <button class="indicador-tela ativo" type="button" data-tela="4" aria-label="YouTube" aria-current="page"></button>
-    <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
-  </nav>
-</section>
-
-<section class="pagina pagina-extra pagina-rede" aria-labelledby="tituloRede">
-  <header class="cabecalho-pagina">
-    <div>
-      <h1 id="tituloRede">Rede</h1>
-      <p>Teste de internet e QR Code do Wi-Fi</p>
-    </div>
-    <span class="arraste-lateral">Arraste para o lado</span>
-  </header>
-  <main class="conteudo-pagina conteudo-rede">
-    <section class="cartao-rede" aria-labelledby="tituloTesteInternet">
-      <h2 id="tituloTesteInternet">Teste de internet</h2>
-      <p class="descricao-rede">Mede latência HTTP, download e upload nos servidores do Cloudflare; transfere até 7 MB.</p>
-      <div class="resultados-internet" aria-live="polite">
-        <div><span>Ping (HTTP)</span><strong id="resultadoPing">—</strong></div>
-        <div><span>Download</span><strong id="resultadoDownload">—</strong></div>
-        <div><span>Upload</span><strong id="resultadoUpload">—</strong></div>
+      <span class="arraste-lateral">Deslize ↔</span>
+    </header>
+    <main class="conteudo-pagina conteudo-cronometro">
+      <p id="estadoCronometro" class="estado-pagina" role="status">Pronto para iniciar</p>
+      <div id="mostradorCronometro" class="mostrador-cronometro" role="timer" aria-live="off">00:00:00.00</div>
+      <div class="acoes-cronometro">
+        <button id="iniciarCronometro" class="botao-principal btn-com-icone" type="button">Iniciar</button>
+        <button id="pausarCronometro" class="botao-secundario btn-com-icone" type="button" disabled>
+          <svg class="ic-btn" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+          Pausar
+        </button>
+        <button id="marcarVolta" class="botao-secundario btn-com-icone" type="button" disabled>
+          <svg class="ic-btn" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+          Volta
+        </button>
+        <button id="zerarCronometro" class="botao-secundario btn-com-icone" type="button">
+          <svg class="ic-btn" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          Zerar
+        </button>
       </div>
-      <p id="estadoTesteInternet" class="estado-pagina" role="status">Pronto para testar.</p>
-      <button id="iniciarTesteInternet" class="botao-principal" type="button">Iniciar teste</button>
-    </section>
-    <section class="cartao-rede cartao-wifi" aria-labelledby="tituloQrWifi">
-      <h2 id="tituloQrWifi">Wi-Fi</h2>
-      <p id="wifiRedeNome" class="wifi-rede-nome"></p>
-      <p id="estadoWifi" class="estado-pagina" role="status">Carregando configuração segura do Wi-Fi…</p>
-      <div id="qrWifi" class="qr-wifi" aria-live="polite"></div>
-      <button id="configurarWifi" class="botao-secundario" type="button">Configurar Wi-Fi</button>
-    </section>
-  </main>
-  <nav class="indicadores-tela" aria-label="Telas do painel">
-    <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
-    <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
-    <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
-    <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
-    <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
-    <button class="indicador-tela ativo" type="button" data-tela="5" aria-label="Rede" aria-current="page"></button>
-  </nav>
-</section>
+      <ol id="listaVoltas" class="lista-voltas" aria-label="Voltas do cronômetro"></ol>
+    </main>
+    <nav class="indicadores-tela" aria-label="Telas do painel">
+      <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
+      <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
+      <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
+      <button class="indicador-tela ativo" type="button" data-tela="3" aria-label="Cronômetro" aria-current="page"></button>
+      <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
+      <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+    </nav>
+  </section>
+
+  <!-- TELA 4: YOUTUBE -->
+  <section class="pagina pagina-extra pagina-youtube" aria-labelledby="tituloYoutube">
+    <header class="cabecalho-pagina">
+      <div class="titulo-com-icone">
+        <span class="badge-icone badge-yt" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4"/><polygon points="10,9 16,12 10,15" fill="currentColor" stroke="none"/></svg>
+        </span>
+        <div>
+          <h1 id="tituloYoutube">YouTube</h1>
+          <p>Cole o link ou compartilhe pelo app do YouTube</p>
+        </div>
+      </div>
+      <span class="arraste-lateral">Deslize ↔</span>
+    </header>
+    <main class="conteudo-pagina conteudo-youtube">
+      <form id="formularioYoutube" class="formulario-youtube">
+        <label for="urlYoutube">Link de um vídeo ou playlist</label>
+        <div class="entrada-youtube">
+          <input id="urlYoutube" type="text" inputmode="url" autocomplete="url"
+            placeholder="Cole aqui um link do YouTube">
+          <button class="botao-principal btn-com-icone" type="submit">
+            <svg class="ic-btn" viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21" fill="currentColor" stroke="none"/></svg>
+            Carregar
+          </button>
+        </div>
+      </form>
+      <p id="estadoYoutube" class="estado-pagina" role="status">Cole um link para começar.</p>
+      <div id="playerYoutube" class="player-youtube">
+        <p>O vídeo ou a playlist aparecerá aqui.</p>
+      </div>
+      <p class="aviso-youtube">Requer internet e interação para iniciar. Alguns vídeos não permitem reprodução incorporada.</p>
+    </main>
+    <nav class="indicadores-tela" aria-label="Telas do painel">
+      <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
+      <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
+      <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
+      <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
+      <button class="indicador-tela ativo" type="button" data-tela="4" aria-label="YouTube" aria-current="page"></button>
+      <button class="indicador-tela" type="button" data-tela="5" aria-label="Rede"></button>
+    </nav>
+  </section>
+
+  <!-- TELA 5: REDE -->
+  <section class="pagina pagina-extra pagina-rede" aria-labelledby="tituloRede">
+    <header class="cabecalho-pagina">
+      <div class="titulo-com-icone">
+        <span class="badge-icone" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+        </span>
+        <div>
+          <h1 id="tituloRede">Rede</h1>
+          <p>Teste de internet e QR Code do Wi-Fi</p>
+        </div>
+      </div>
+      <span class="arraste-lateral">Deslize ↔</span>
+    </header>
+    <main class="conteudo-pagina conteudo-rede">
+      <section class="cartao-rede" aria-labelledby="tituloTesteInternet">
+        <h2 id="tituloTesteInternet">
+          <svg class="ic-h2" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          Teste de internet
+        </h2>
+        <p class="descricao-rede">Mede latência HTTP, download e upload nos servidores do Cloudflare; transfere até 7 MB.</p>
+        <div class="resultados-internet" aria-live="polite">
+          <div><span>Ping (HTTP)</span><strong id="resultadoPing">—</strong></div>
+          <div><span>Download</span><strong id="resultadoDownload">—</strong></div>
+          <div><span>Upload</span><strong id="resultadoUpload">—</strong></div>
+        </div>
+        <p id="estadoTesteInternet" class="estado-pagina" role="status">Pronto para testar.</p>
+        <button id="iniciarTesteInternet" class="botao-principal btn-com-icone" type="button">
+          <svg class="ic-btn" viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21" fill="currentColor" stroke="none"/></svg>
+          Iniciar teste
+        </button>
+      </section>
+      <section class="cartao-rede cartao-wifi" aria-labelledby="tituloQrWifi">
+        <h2 id="tituloQrWifi">
+          <svg class="ic-h2" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+          Wi-Fi
+        </h2>
+        <p id="wifiRedeNome" class="wifi-rede-nome"></p>
+        <p id="estadoWifi" class="estado-pagina" role="status">Carregando configuração segura do Wi-Fi…</p>
+        <div id="qrWifi" class="qr-wifi" aria-live="polite"></div>
+        <button id="configurarWifi" class="botao-secundario btn-com-icone" type="button">
+          <svg class="ic-btn" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          Configurar Wi-Fi
+        </button>
+      </section>
+    </main>
+    <nav class="indicadores-tela" aria-label="Telas do painel">
+      <button class="indicador-tela" type="button" data-tela="0" aria-label="Painel principal"></button>
+      <button class="indicador-tela" type="button" data-tela="1" aria-label="Cotações"></button>
+      <button class="indicador-tela" type="button" data-tela="2" aria-label="Calendário"></button>
+      <button class="indicador-tela" type="button" data-tela="3" aria-label="Cronômetro"></button>
+      <button class="indicador-tela" type="button" data-tela="4" aria-label="YouTube"></button>
+      <button class="indicador-tela ativo" type="button" data-tela="5" aria-label="Rede" aria-current="page"></button>
+    </nav>
+  </section>
 </div>
 
 <section class="quadros" id="quadros">
   <h2>Últimas notícias</h2>
   <div class="grade" id="grade"><p>Buscando notícias…</p></div>
 </section>
-<button class="topo" id="topo" aria-label="Voltar ao painel">↑</button>
+<button class="topo" id="topo" aria-label="Voltar ao painel">
+  <svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg>
+</button>
 
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
   integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU"
   crossorigin="anonymous"></script>

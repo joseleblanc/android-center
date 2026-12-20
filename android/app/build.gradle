@@ -38,9 +38,6 @@ android {
 
     sourceSets {
         main {
-            java {
-                exclude '**/WhatsAppNotificationListener.java'
-            }
             assets.srcDir(layout.buildDirectory.dir('generated/webassets').get().asFile)
         }
     }

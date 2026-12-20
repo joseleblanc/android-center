@@ -14,7 +14,7 @@ try {
     $secureToken = $connection.Token
     $token = ConvertTo-PainelPlainToken $secureToken
     if ([string]::IsNullOrWhiteSpace($token)) {
-        throw 'O token salvo está vazio. Execute EnviarLinkYoutube.bat -Reconfigurar.'
+        throw 'O Authorization informado está vazio. Execute novamente e cole o código da tela Conexão.'
     }
 
     $youtubeUrl = (Read-Host 'Cole o link do vídeo ou playlist do YouTube').Trim()

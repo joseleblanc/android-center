@@ -8,6 +8,7 @@ function Get-PainelEndpoint([string]$value) {
         throw 'Endereço inválido. Copie o endereço do servidor na tela Conexão do app.'
     }
 
+    # APKs antigos exibem /api/whatsapp; os utilitários usam os próprios endpoints.
     if ($parsed.Scheme -ne 'http' -or $parsed.Port -ne 8765 `
             -or $parsed.UserInfo -or $parsed.Query -or $parsed.Fragment `
             -or $parsed.AbsolutePath -notin @('/api/whatsapp', '/api/update', '/api/youtube')) {
@@ -48,36 +49,37 @@ function ConvertTo-PainelPlainToken([Security.SecureString]$secureValue) {
     }
 }
 
-function Save-PainelConnection($connection) {
+function Save-PainelEndpoint([Uri]$endpoint) {
     $directory = Split-Path -Parent $script:painelConnectionPath
-    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    New-Item -ItemType Directory -Path $directory -Force -ErrorAction Stop | Out-Null
     $config = [ordered]@{
-        endpoint = $connection.Endpoint.AbsoluteUri.TrimEnd('/')
-        protectedToken = ConvertFrom-SecureString $connection.Token
+        endpoint = $endpoint.AbsoluteUri.TrimEnd('/')
     }
-    $config | ConvertTo-Json | Set-Content -LiteralPath $script:painelConnectionPath -Encoding UTF8
+    $config | ConvertTo-Json | Set-Content -LiteralPath $script:painelConnectionPath -Encoding UTF8 -ErrorAction Stop
 }
 
-function Read-PainelConnection {
-    $saved = Get-Content -LiteralPath $script:painelConnectionPath -Raw | ConvertFrom-Json
-    $endpoint = Get-PainelEndpoint $saved.endpoint
-    $token = ConvertTo-SecureString $saved.protectedToken
-    return @{ Endpoint = $endpoint; Token = $token }
+function Read-PainelEndpoint {
+    $saved = Get-Content -LiteralPath $script:painelConnectionPath -Raw -ErrorAction Stop | ConvertFrom-Json
+    return (Get-PainelEndpoint $saved.endpoint)
 }
 
 function Get-PainelConnection([switch]$Reconfigure) {
+    $endpoint = $null
     if (-not $Reconfigure -and (Test-Path -LiteralPath $script:painelConnectionPath -PathType Leaf)) {
         try {
-            return Read-PainelConnection
+            $endpoint = Read-PainelEndpoint
         } catch {
-            Write-Warning "Não foi possível usar a conexão salva: $($_.Exception.Message)"
-            Write-Warning 'Informe novamente o endereço e o Authorization do app.'
+            Write-Warning "Não foi possível usar o endereço salvo: $($_.Exception.Message)"
         }
     }
 
-    Write-Host 'A conexão será salva neste perfil do Windows; o Authorization fica criptografado.' -ForegroundColor Gray
-    $endpointValue = Read-Host 'Cole o endereço exibido em Conexão no app'
-    $endpoint = Get-PainelEndpoint $endpointValue
+    if ($null -eq $endpoint) {
+        $endpointValue = Read-Host 'Cole o endereço exibido em Conexão no app'
+        $endpoint = Get-PainelEndpoint $endpointValue
+    }
+    Save-PainelEndpoint $endpoint
+
+    Write-Host 'O Authorization será solicitado agora e não será salvo.' -ForegroundColor Gray
     $secureAuthorization = Read-Host 'Cole o Authorization copiado no painel (entrada oculta)' -AsSecureString
     try {
         $plainToken = ConvertTo-PainelPlainToken $secureAuthorization
@@ -88,11 +90,8 @@ function Get-PainelConnection([switch]$Reconfigure) {
         throw 'O token de autorização está vazio.'
     }
 
-    $connection = @{
+    return @{
         Endpoint = $endpoint
         Token = ConvertTo-SecureString -String $plainToken -AsPlainText -Force
     }
-    Save-PainelConnection $connection
-    Write-Host 'Conexão salva para os próximos envios.' -ForegroundColor Green
-    return $connection
 }

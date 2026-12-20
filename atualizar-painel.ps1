@@ -15,7 +15,7 @@ try {
     $secureToken = $connection.Token
     $token = ConvertTo-PainelPlainToken $secureToken
     if ([string]::IsNullOrWhiteSpace($token)) {
-        throw 'O token salvo está vazio. Execute EnviarAtualizacao.bat -Reconfigurar.'
+        throw 'O Authorization informado está vazio. Execute novamente e cole o código da tela Conexão.'
     }
     $updateUrl = 'http://{0}:8765/api/update' -f $parsedEndpoint.Host
 
@@ -72,7 +72,7 @@ try {
     if ($response -and [int]$response.StatusCode -eq 401) {
         $message = 'Token inválido. Copie novamente o Authorization na tela Conexão do app.'
     } elseif ($response -and [int]$response.StatusCode -eq 404) {
-        $message = 'O servidor respondeu 404. Confira se o app está aberto e se o endereço é do celular certo; se estiver correto, o APK precisa conter o endpoint /api/update.'
+        $message = 'O servidor respondeu 404. Confira se o app está aberto, se o endereço é do celular certo e se o app instalado está atualizado.'
     }
     Write-Host "Falha ao atualizar: $message" -ForegroundColor Red
 } finally {

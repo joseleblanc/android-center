@@ -8,13 +8,7 @@ const CFG = {
   ],
   maxPorFeed: 12,
   climaMin: 15,    // minutos entre atualizações do clima
-  noticiasMin: 5,  // minutos entre atualizações das notícias
-  mqtt: {
-    url: '',                      // ex.: 'ws://192.168.0.10:8083/mqtt' ou 'wss://seu-emqx:8084/mqtt'
-    usuario: '', senha: '',
-    topico: 'painel/whatsapp',
-    mostrarTexto: true            // false = mostra só "Nova mensagem" (mais privacidade)
-  }
+  noticiasMin: 5  // minutos entre atualizações das notícias
 };
 
 const WMO = {0:['☀️','Céu limpo'],1:['🌤️','Poucas nuvens'],2:['⛅','Parcialmente nublado'],3:['☁️','Nublado'],
@@ -28,14 +22,31 @@ try{
 }catch(error){
   console.warn('Não foi possível remover a antiga chave local do Gemini.',error);
 }
-let servidorConectado = false, mqttConectado = false;
-function atualizarEstadoAlertas(){
-  const on = servidorConectado || mqttConectado;
-  $('ponto').classList.toggle('on', on);
-  $('ponto').title = mqttConectado ? 'Alertas MQTT conectados' :
-    servidorConectado ? 'Servidor conectado' : 'Alertas desconectados';
+let servidorConectado = false;
+function atualizarEstadoServidor(){
+  $('ponto').classList.toggle('on', servidorConectado);
+  $('ponto').title = servidorConectado ? 'Servidor conectado' : 'Servidor desconectado';
 }
-window.estadoServidor = on => { servidorConectado = on; atualizarEstadoAlertas(); };
+window.estadoServidor = on => { servidorConectado = on; atualizarEstadoServidor(); };
+
+// ===== ANOTAÇÕES LOCAIS =====
+const CHAVE_ANOTACOES = 'painel.anotacoes.v1';
+const campoAnotacoes = $('textoAnotacoes');
+const estadoAnotacoes = $('estadoAnotacoes');
+try{
+  const anotacoesSalvas = localStorage.getItem(CHAVE_ANOTACOES);
+  if(anotacoesSalvas !== null) campoAnotacoes.value = anotacoesSalvas;
+}catch(error){
+  estadoAnotacoes.textContent = 'Armazenamento local indisponível';
+}
+campoAnotacoes.addEventListener('input',()=>{
+  try{
+    localStorage.setItem(CHAVE_ANOTACOES,campoAnotacoes.value);
+    estadoAnotacoes.textContent = 'Salvo neste aparelho';
+  }catch(error){
+    estadoAnotacoes.textContent = 'Não foi possível salvar neste aparelho';
+  }
+});
 
 // ===== RELÓGIO =====
 function relogio(){
@@ -952,50 +963,11 @@ document.querySelectorAll('.indicador-tela').forEach(botao=>{
   };
 });
 
-// ===== ALERTAS DO WHATSAPP (MQTT) =====
-let naoLidas = 0;
-function contador(){
-  $('zap').hidden = !naoLidas;
-  $('zap').textContent = '💬 ' + naoLidas;
-}
-$('zap').onclick = () => { naoLidas = 0; contador(); };
-function mostrarAviso(m){
-  $('mensagemDe').textContent = m.de;
-  $('mensagemTexto').textContent = m.texto;
-  $('mensagens').hidden = false;
-}
-function receber(payload){
-  let d;
-  try{ d = JSON.parse(payload); if(typeof d !== 'object' || !d) throw 0; }
-  catch(e){                                   // formato simples: "Nome|texto"
-    const i = payload.indexOf('|');
-    d = i < 0 ? {texto:payload} : {de:payload.slice(0,i), texto:payload.slice(i+1)};
-  }
-  const m = {
-    de: String(d.de || 'WhatsApp').slice(0,60),
-    texto: CFG.mqtt.mostrarTexto ? String(d.texto || '').slice(0,200) : 'Nova mensagem'
-  };
-  naoLidas++; contador(); mostrarAviso(m);
-}
-window.receber = receber;   // o app Android chama window.receber(...)
-function conectarMqtt(){
-  const c = CFG.mqtt;
-  if(!c.url || typeof mqtt === 'undefined') return;
-  const cli = mqtt.connect(c.url, {
-    username: c.usuario || undefined, password: c.senha || undefined,
-    clientId: 'painel-' + Math.random().toString(16).slice(2,8), reconnectPeriod: 5000
-  });
-  const estado = on => { mqttConectado = on; atualizarEstadoAlertas(); };
-  cli.on('connect', () => { cli.subscribe(c.topico); estado(true); });
-  cli.on('close', () => estado(false));
-  cli.on('error', () => estado(false));
-  cli.on('message', (t, m) => receber(m.toString()));
-}
-
 // ===== TELA SEMPRE LIGADA =====
 async function manterTela(){ try{ await navigator.wakeLock.request('screen'); }catch(e){} }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) manterTela(); });
 
-clima(); noticias(); manterTela(); conectarMqtt();
+clima(); noticias(); manterTela();
 setInterval(clima, CFG.climaMin*60000);
 setInterval(noticias, CFG.noticiasMin*60000);
+
