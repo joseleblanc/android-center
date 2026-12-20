@@ -5,10 +5,9 @@ O APK inclui o servidor de notificações. **Não precisa instalar nem manter o 
 ## Gerar o APK
 
 Envie as alterações ao GitHub e execute **Actions → Build Android APK → Run workflow**.
-O workflow exige uma keystore persistente configurada nos Secrets do repositório,
-para que cada APK possa atualizar o anterior sem trocar a assinatura. Baixe
-`painel-debug-apk` nos artefatos da execução; o número da execução define a versão
-do APK.
+Baixe `painel-debug-apk` nos artefatos da execução; o número da execução define
+a versão do APK. A keystore persistente é opcional: sem ela, o workflow usa a
+assinatura debug padrão.
 
 ## Atualizar o painel pelo PC
 
@@ -33,10 +32,12 @@ de apps pela origem que abriu o arquivo.
 O Android mantém o app e os dados quando o APK usa o mesmo `applicationId`, a
 mesma chave de assinatura e uma versão igual ou mais nova. Se a assinatura for
 diferente, o Android recusa a atualização; desinstalar antes apaga os dados.
+Sem a keystore persistente, a assinatura debug pode mudar entre builds e exigir
+uma reinstalação manual.
 
-Configure a assinatura persistente antes de gerar o APK. Gere uma keystore
-uma única vez com o `keytool` do JDK e guarde-a em local seguro, fora do
-repositório. No PowerShell, por exemplo:
+Opcionalmente, configure uma assinatura persistente para atualizar sem
+reinstalar. Gere uma keystore uma única vez com o `keytool` do JDK e guarde-a em
+local seguro, fora do repositório. No PowerShell, por exemplo:
 
 ```powershell
 keytool -genkeypair -v -keystore "$HOME\painel-signing.jks" -alias painel -keyalg RSA -keysize 2048 -validity 10000
@@ -48,8 +49,8 @@ Em **Settings → Secrets and variables → Actions** do repositório, crie os
 Secrets `PAINEL_SIGNING_KEY_BASE64` (o resultado Base64),
 `PAINEL_SIGNING_STORE_PASSWORD`, `PAINEL_SIGNING_KEY_ALIAS` e
 `PAINEL_SIGNING_KEY_PASSWORD` (use o alias `painel` do exemplo). O workflow
-falha explicitamente se algum Secret estiver ausente; não publica APKs com
-assinaturas temporárias.
+falha se apenas parte dos Secrets for configurada. Se nenhum for configurado,
+gera o APK com assinatura debug, que pode mudar entre execuções.
 
 O Android não permite trocar a chave de assinatura de um app instalado. Se a
 chave persistente não corresponder à do app atual, não será possível atualizá-lo
