@@ -5,7 +5,10 @@ O APK inclui o servidor de notificações. **Não precisa instalar nem manter o 
 ## Gerar o APK
 
 Envie as alterações ao GitHub e execute **Actions → Build Android APK → Run workflow**.
-Baixe `painel-debug-apk` nos artefatos da execução.
+O workflow exige uma keystore persistente configurada nos Secrets do repositório,
+para que cada APK possa atualizar o anterior sem trocar a assinatura. Baixe
+`painel-debug-apk` nos artefatos da execução; o número da execução define a versão
+do APK.
 
 ## Atualizar o painel pelo PC
 
@@ -20,35 +23,40 @@ compartilhe o token.
 Se o atualizador retornar 404, feche e reabra o app, copie o endereço novamente
 em **Conexão** e confirme que instalou o APK da execução mais recente.
 
-## Atualizar o APK sem desinstalar
+## Instalar o APK manualmente
 
-Baixe o APK de uma nova execução de **Actions → Build Android APK** e coloque-o
-como `app-debug.apk` na pasta do projeto. Com o Painel aberto no celular e ambos
-na mesma rede Wi-Fi, execute `EnviarApk.bat`. Também é possível informar outro
-caminho: `EnviarApk.bat "C:\caminho\painel.apk"`.
+Baixe o artefato `painel-debug-apk` em **Actions → Build Android APK** e extraia
+`app-debug.apk`. Transfira o APK ao celular (por USB, nuvem ou outro método),
+abra-o no Android e confirme a instalação. Se solicitado, permita a instalação
+de apps pela origem que abriu o arquivo.
 
-Na primeira atualização, o Android pode pedir permissão para instalar apps
-enviados por esta origem; depois, confirme a instalação na tela do instalador.
-O app e seus dados são mantidos quando o APK tem o mesmo `applicationId` e a
-mesma chave de assinatura. Se a assinatura for diferente, o atualizador recusa
-o arquivo — não desinstale o app para contornar isso, pois os dados locais seriam
-apagados. O APK enviado pode ter até 30 MB.
+O Android mantém o app e os dados quando o APK usa o mesmo `applicationId`, a
+mesma chave de assinatura e uma versão igual ou mais nova. Se a assinatura for
+diferente, o Android recusa a atualização; desinstalar antes apaga os dados.
 
-Para manter a mesma assinatura entre builds do GitHub Actions, gere uma keystore
+Configure a assinatura persistente antes de gerar o APK. Gere uma keystore
 uma única vez com o `keytool` do JDK e guarde-a em local seguro, fora do
-repositório. Codifique-a em Base64 no PowerShell com
+repositório. No PowerShell, por exemplo:
+
+```powershell
+keytool -genkeypair -v -keystore "$HOME\painel-signing.jks" -alias painel -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Codifique-a em Base64 no PowerShell com
 `[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\caminho\painel.jks"))`.
 Em **Settings → Secrets and variables → Actions** do repositório, crie os
 Secrets `PAINEL_SIGNING_KEY_BASE64` (o resultado Base64),
 `PAINEL_SIGNING_STORE_PASSWORD`, `PAINEL_SIGNING_KEY_ALIAS` e
-`PAINEL_SIGNING_KEY_PASSWORD`. Sem esses Secrets, o workflow usa a assinatura
-debug padrão, que pode não ser igual entre execuções.
+`PAINEL_SIGNING_KEY_PASSWORD` (use o alias `painel` do exemplo). O workflow
+falha explicitamente se algum Secret estiver ausente; não publica APKs com
+assinaturas temporárias.
 
 O Android não permite trocar a chave de assinatura de um app instalado. Se a
 chave persistente não corresponder à do app atual, não será possível atualizá-lo
 por cima; a migração exige desinstalar e instalar o APK assinado com a nova
-chave, o que apaga os dados locais. O atualizador nunca desinstala o app
-automaticamente.
+chave, o que apaga os dados locais. Se os APKs anteriores foram gerados sem
+Secrets de assinatura, pode ser necessária uma reinstalação única antes de
+receber atualizações assinadas pela nova keystore.
 
 ## Telas do painel
 
@@ -70,26 +78,6 @@ código-fonte; a aba exibe somente o QR ampliado. O app não consegue ler a senh
 salva do Wi-Fi e não envia as credenciais pela internet. Para alterar a rede,
 use **Configurar Wi-Fi** na própria tela. Esse armazenamento protegido requer
 um APK atualizado; o envio somente dos arquivos web não inclui o código nativo.
-
-## Assistente de voz com Gemini
-
-1. Abra **Google AI Studio** em <https://aistudio.google.com/app/apikey> e crie
-   uma chave da API Gemini. O modelo usado tem nível gratuito, sujeito à
-   disponibilidade e aos limites definidos pelo Google.
-2. No painel, toque em **Gemini**, cole a chave e salve. Ela fica no
-   armazenamento local deste aparelho e é enviada diretamente à API do Google.
-   No nível gratuito, o Google pode usar perguntas e respostas para melhorar os
-   produtos. Não publique nem compartilhe a chave.
-3. Toque em **Voz** e faça uma pergunta em português. A resposta aparece no
-   painel e é lida em voz alta quando a síntese de voz estiver disponível.
-   Comandos como “tocar música de [artista ou faixa]” abrem a busca no YouTube
-   Music; escolha um resultado para iniciar a reprodução.
-
-O reconhecimento de voz do APK usa o serviço de fala disponível no Android. Em
-navegadores, o comando requer suporte à Web Speech API. Para instalar a
-integração nativa de voz, gere e instale um APK atualizado; o envio somente dos
-arquivos web não adiciona essa ponte nativa. A reprodução automática pode ser
-impedida pelo YouTube Music ou pelo Android.
 
 ## Enviar um link do YouTube ao painel
 

@@ -2,8 +2,6 @@ package com.painel.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.PendingIntent;
-import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -11,11 +9,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
-import android.speech.RecognizerIntent;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Log;
@@ -25,10 +20,6 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageInstaller;
-import android.content.pm.PackageManager;
-import android.content.pm.Signature;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -37,10 +28,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
-import androidx.webkit.WebMessageCompat;
-import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewClientCompat;
-import androidx.webkit.WebViewFeature;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -48,15 +36,10 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.security.GeneralSecurityException;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -64,8 +47,6 @@ import java.util.concurrent.TimeUnit;
 public class MainActivity extends Activity {
     private static final String ASSET_URL =
             "https://appassets.androidplatform.net/assets/index.html";
-    private static final int REQUEST_INSTALL_APK_PERMISSION = 2;
-    private static final int REQUEST_VOICE_RECOGNITION = 3;
     private static final int IMMERSIVE_FLAGS =
             View.SYSTEM_UI_FLAG_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -84,7 +65,6 @@ public class MainActivity extends Activity {
     private boolean pageReady;
     private boolean reloadPending;
     private String pendingYoutubeLink;
-    private File pendingApkInstall;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -102,11 +82,6 @@ public class MainActivity extends Activity {
                     @Override
                     public void onWebAssetsUpdated() {
                         runOnUiThread(() -> MainActivity.this.onWebAssetsUpdated());
-                    }
-
-                    @Override
-                    public void onApkReceived(File apkFile) {
-                        runOnUiThread(() -> MainActivity.this.onApkReceived(apkFile));
                     }
 
                     @Override
@@ -154,19 +129,6 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            Set<String> allowedOrigins = Collections.singleton(
-                    "https://appassets.androidplatform.net");
-            WebViewCompat.addWebMessageListener(webView, "PainelNative", allowedOrigins,
-                    (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
-                        if (isMainFrame && isPanelAssetOrigin(sourceOrigin)) {
-                            runOnUiThread(() -> handleNativeMessage(message.getData()));
-                        }
-                    });
-        } else {
-            Log.w("PainelVoice", "WebView message listener is unavailable; using browser voice APIs");
-        }
-
         webView.setWebViewClient(new WebViewClientCompat() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -249,39 +211,6 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_VOICE_RECOGNITION) {
-            if (resultCode == RESULT_OK && data != null) {
-                ArrayList<String> resultados = data.getStringArrayListExtra(
-                        RecognizerIntent.EXTRA_RESULTS);
-                if (resultados != null && !resultados.isEmpty()) {
-                    reportVoiceResult(resultados.get(0), "");
-                    return;
-                }
-            }
-            reportVoiceResult("", "Reconhecimento de voz cancelado ou sem resultado.");
-            return;
-        }
-        if (requestCode != REQUEST_INSTALL_APK_PERMISSION) {
-            return;
-        }
-        File apkFile = pendingApkInstall;
-        pendingApkInstall = null;
-        if (apkFile == null) {
-            return;
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                && getPackageManager().canRequestPackageInstalls()) {
-            installApk(apkFile);
-        } else {
-            deleteApkFile(apkFile);
-            Toast.makeText(this, "Permissão para instalar APK não concedida.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
@@ -326,84 +255,6 @@ public class MainActivity extends Activity {
             return true;
         }
         return true;
-    }
-
-    private void reportVoiceResult(String transcript, String error) {
-        if (webView == null || !isPanelPageReady()) {
-            return;
-        }
-        String script = "window.receberComandoVoz("
-                + JSONObject.quote(transcript) + ","
-                + JSONObject.quote(error) + ");";
-        webView.evaluateJavascript(script, null);
-    }
-
-    private void handleNativeMessage(String payload) {
-        if (!isPanelPageReady()) {
-            return;
-        }
-        try {
-            JSONObject message = new JSONObject(payload);
-            String action = message.optString("acao");
-            if ("reconhecerVoz".equals(action)) {
-                startVoiceRecognition();
-            } else if ("buscarMusica".equals(action)) {
-                openMusicSearch(message.optString("consulta"));
-            } else if ("abrirGoogleAiStudio".equals(action)) {
-                openGoogleAiStudio();
-            } else {
-                Log.w("PainelVoice", "Ignoring unknown web message action");
-            }
-        } catch (JSONException error) {
-            Log.e("PainelVoice", "Could not parse a web message", error);
-        }
-    }
-
-    private void startVoiceRecognition() {
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale seu comando");
-        try {
-            startActivityForResult(intent, REQUEST_VOICE_RECOGNITION);
-        } catch (ActivityNotFoundException error) {
-            Log.w("PainelVoice", "No Android speech recognition activity is available", error);
-            reportVoiceResult("", "Instale ou ative um serviço de reconhecimento de voz.");
-        }
-    }
-
-    private void openMusicSearch(String consulta) {
-        String busca = consulta.trim();
-        if (busca.isEmpty()) {
-            return;
-        }
-        if (busca.length() > 200) {
-            busca = busca.substring(0, 200);
-        }
-        Uri uri = Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(busca));
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (ActivityNotFoundException error) {
-            Log.e("PainelVoice", "Could not open YouTube Music search", error);
-            reportVoiceResult("", "Não foi possível abrir a busca de músicas.");
-        }
-    }
-
-    private void openGoogleAiStudio() {
-        Intent intent = new Intent(Intent.ACTION_VIEW,
-                Uri.parse("https://aistudio.google.com/app/apikey"));
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException error) {
-            Log.e("PainelVoice", "Could not open Google AI Studio", error);
-            reportVoiceResult("", "Não foi possível abrir o Google AI Studio.");
-        }
-    }
-
-    private boolean isPanelAssetOrigin(Uri origin) {
-        return "https".equals(origin.getScheme())
-                && "appassets.androidplatform.net".equals(origin.getHost());
     }
 
     private boolean isPanelAssetUrl(Uri uri) {
@@ -572,162 +423,6 @@ public class MainActivity extends Activity {
                 null);
     }
 
-    private void onApkReceived(File apkFile) {
-        if (!activityResumed) {
-            deleteApkFile(apkFile);
-            Toast.makeText(this, "Abra o Painel antes de enviar o APK.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        String validationError = validateApkForUpdate(apkFile);
-        if (validationError != null) {
-            deleteApkFile(apkFile);
-            Toast.makeText(this, validationError, Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                && !getPackageManager().canRequestPackageInstalls()) {
-            pendingApkInstall = apkFile;
-            new AlertDialog.Builder(this)
-                    .setTitle("Permitir atualização do Painel")
-                    .setMessage("Ative a permissão para instalar APKs enviados pelo atualizador. "
-                            + "O Android pedirá confirmação antes de substituir o app.")
-                    .setPositiveButton("Abrir configurações", (dialog, which) -> {
-                        Intent settingsIntent = new Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:" + getPackageName()));
-                        startActivityForResult(settingsIntent, REQUEST_INSTALL_APK_PERMISSION);
-                    })
-                    .setNegativeButton("Cancelar", (dialog, which) -> {
-                        pendingApkInstall = null;
-                        deleteApkFile(apkFile);
-                    })
-                    .show();
-            return;
-        }
-        installApk(apkFile);
-    }
-
-    private String validateApkForUpdate(File apkFile) {
-        if (!apkFile.isFile() || apkFile.length() < 4) {
-            return "O arquivo recebido não é um APK válido.";
-        }
-        int packageInfoFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                ? PackageManager.GET_SIGNING_CERTIFICATES
-                : PackageManager.GET_SIGNATURES;
-        PackageManager packageManager = getPackageManager();
-        PackageInfo candidate = packageManager.getPackageArchiveInfo(
-                apkFile.getAbsolutePath(),
-                packageInfoFlags);
-        if (candidate == null || !getPackageName().equals(candidate.packageName)) {
-            return "O APK enviado não pertence ao Painel.";
-        }
-
-        PackageInfo installed;
-        try {
-            installed = packageManager.getPackageInfo(getPackageName(), packageInfoFlags);
-        } catch (PackageManager.NameNotFoundException error) {
-            Log.e("PainelWebView", "Could not read the installed app package", error);
-            return "Não foi possível verificar o app instalado.";
-        }
-        long candidateVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                ? candidate.getLongVersionCode()
-                : candidate.versionCode;
-        long installedVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
-                ? installed.getLongVersionCode()
-                : installed.versionCode;
-        if (candidateVersion < installedVersion) {
-            return "O APK enviado é mais antigo que o app instalado.";
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            if (candidate.signingInfo == null || installed.signingInfo == null) {
-                return "Não foi possível verificar a assinatura do APK.";
-            }
-            Signature[] candidateSigners = candidate.signingInfo.getApkContentsSigners();
-            if (candidateSigners == null || candidateSigners.length == 0) {
-                return "O APK enviado não tem uma assinatura válida.";
-            }
-            for (Signature signer : candidateSigners) {
-                if (!packageManager.hasSigningCertificate(
-                        getPackageName(),
-                        signer.toByteArray(),
-                        PackageManager.CERT_INPUT_RAW_X509)) {
-                    return "A assinatura do APK é diferente. Não desinstale o app; "
-                            + "gere o APK com a mesma chave de assinatura.";
-                }
-            }
-            return null;
-        }
-
-        if (candidate.signatures == null || installed.signatures == null
-                || !Arrays.equals(candidate.signatures, installed.signatures)) {
-            return "A assinatura do APK é diferente. Não desinstale o app; "
-                    + "gere o APK com a mesma chave de assinatura.";
-        }
-        return null;
-    }
-
-    private void installApk(File apkFile) {
-        PackageInstaller installer = getPackageManager().getPackageInstaller();
-        int sessionId = -1;
-        try {
-            PackageInstaller.SessionParams parameters =
-                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            parameters.setAppPackageName(getPackageName());
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                parameters.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
-            }
-            sessionId = installer.createSession(parameters);
-
-            try (PackageInstaller.Session session = installer.openSession(sessionId);
-                    FileInputStream input = new FileInputStream(apkFile);
-                    OutputStream output = session.openWrite("base.apk", 0, apkFile.length())) {
-                byte[] buffer = new byte[64 * 1024];
-                int bytesRead;
-                while ((bytesRead = input.read(buffer)) != -1) {
-                    output.write(buffer, 0, bytesRead);
-                }
-                session.fsync(output);
-
-                Intent statusIntent = new Intent(this, ApkInstallStatusReceiver.class);
-                statusIntent.setAction(getPackageName() + ".APK_INSTALL_STATUS." + sessionId);
-                int pendingIntentFlags = PendingIntent.FLAG_UPDATE_CURRENT;
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    pendingIntentFlags |= PendingIntent.FLAG_MUTABLE;
-                }
-                PendingIntent statusPendingIntent = PendingIntent.getBroadcast(
-                        this,
-                        sessionId,
-                        statusIntent,
-                        pendingIntentFlags);
-                session.commit(statusPendingIntent.getIntentSender());
-            }
-            deleteApkFile(apkFile);
-        } catch (IOException | IllegalArgumentException | IllegalStateException
-                | SecurityException error) {
-            if (sessionId >= 0) {
-                try {
-                    installer.abandonSession(sessionId);
-                } catch (SecurityException abandonError) {
-                    Log.w("PainelWebView", "Could not abandon failed APK install session", abandonError);
-                }
-            }
-            deleteApkFile(apkFile);
-            Log.e("PainelWebView", "Could not start APK installation", error);
-            Toast.makeText(this, "Não foi possível iniciar a instalação do APK.",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void deleteApkFile(File apkFile) {
-        if (apkFile.exists() && !apkFile.delete()) {
-            Log.w("PainelWebView", "Could not remove temporary APK file");
-        }
-    }
-
     private boolean isOverridableAsset(String path) {
         return "index.html".equals(path)
                 || "script.js".equals(path)
@@ -888,9 +583,8 @@ public class MainActivity extends Activity {
                 + "Authorization."
                 + "\n\nPara enviar um link do YouTube pelo PC, use EnviarLinkYoutube.bat "
                 + "com este endereço e Authorization. O destino será /api/youtube."
-                + "\n\nPara atualizar o APK sem desinstalar, execute EnviarApk.bat no PC "
-                + "e confirme a instalação solicitada pelo Android. O APK precisa usar a "
-                + "mesma assinatura do app instalado."
+                + "\n\nPara atualizar o app, baixe e instale manualmente o APK pelo "
+                + "artefato da execução mais recente em GitHub Actions."
                 + "\n\nMantenha o Painel aberto para receber alertas e atualizações.";
 
         new AlertDialog.Builder(this)

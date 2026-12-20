@@ -49,15 +49,12 @@ final class NotificationRelayServer {
     private static final int PORT = 8765;
     private static final int MAX_REQUEST_BYTES = 8192;
     private static final int MAX_UPDATE_BYTES = 2 * 1024 * 1024;
-    private static final int MAX_APK_BYTES = 30 * 1024 * 1024;
-    private static final int APK_UPLOAD_READ_TIMEOUT_MS = 60_000;
     private static final int MAX_UPDATE_FILE_BYTES = 1024 * 1024;
     private static final int MAX_HEADER_BYTES = 16384;
     private static final int MAX_NOTIFICATIONS = 200;
     private static final int MAX_YOUTUBE_URL_LENGTH = 2048;
     private static final String PATH = "/api/whatsapp";
     private static final String UPDATE_PATH = "/api/update";
-    private static final String APK_PATH = "/api/apk";
     private static final String YOUTUBE_PATH = "/api/youtube";
     private static final String PREFS_NAME = "notification_relay";
     private static final String TOKEN_KEY = "api_token";
@@ -65,7 +62,6 @@ final class NotificationRelayServer {
     interface StateListener {
         void onStateChanged(boolean running);
         void onWebAssetsUpdated();
-        void onApkReceived(File apkFile);
         void onYoutubeLinkReceived(String link);
     }
 
@@ -289,12 +285,10 @@ final class NotificationRelayServer {
                 return;
             }
             boolean updateRequest = UPDATE_PATH.equals(requestParts[1]);
-            boolean apkRequest = APK_PATH.equals(requestParts[1]);
             boolean youtubeRequest = YOUTUBE_PATH.equals(requestParts[1]);
             if (!"POST".equals(requestParts[0])
                     || (!PATH.equals(requestParts[1])
                     && !updateRequest
-                    && !apkRequest
                     && !youtubeRequest)) {
                 sendResponse(output, 404, "Not Found", "{\"error\":\"not found\"}");
                 return;
@@ -323,16 +317,6 @@ final class NotificationRelayServer {
                         "{\"error\":\"expected application/zip\"}");
                 return;
             }
-            if (apkRequest
-                    && (contentType == null
-                    || !(contentType.toLowerCase(Locale.ROOT)
-                    .startsWith("application/vnd.android.package-archive")
-                    || contentType.toLowerCase(Locale.ROOT)
-                    .startsWith("application/octet-stream")))) {
-                sendResponse(output, 415, "Unsupported Media Type",
-                        "{\"error\":\"expected Android APK\"}");
-                return;
-            }
             if (youtubeRequest
                     && (contentType == null
                     || !contentType.toLowerCase(Locale.ROOT)
@@ -349,24 +333,14 @@ final class NotificationRelayServer {
                 sendResponse(output, 411, "Length Required", "{\"error\":\"length required\"}");
                 return;
             }
-            int maxRequestBytes = apkRequest
-                    ? MAX_APK_BYTES
-                    : updateRequest ? MAX_UPDATE_BYTES : MAX_REQUEST_BYTES;
+            int maxRequestBytes = updateRequest ? MAX_UPDATE_BYTES : MAX_REQUEST_BYTES;
             if (contentLength <= 0 || contentLength > maxRequestBytes) {
                 sendResponse(output, 413, "Payload Too Large", "{\"error\":\"invalid size\"}");
                 return;
             }
-            if (apkRequest) {
-                socket.setSoTimeout(APK_UPLOAD_READ_TIMEOUT_MS);
-            }
             if ("100-continue".equalsIgnoreCase(headers.get("expect"))) {
                 output.write("HTTP/1.1 100 Continue\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
                 output.flush();
-            }
-
-            if (apkRequest) {
-                handleApkUpdate(input, output, contentLength);
-                return;
             }
 
             byte[] body = readBody(input, contentLength);
@@ -565,75 +539,6 @@ final class NotificationRelayServer {
             sendResponse(output, 200, "OK", "{\"updated\":true}");
             stateListener.onWebAssetsUpdated();
         }
-    }
-
-    private void handleApkUpdate(
-            InputStream input,
-            BufferedOutputStream output,
-            int contentLength
-    ) throws IOException {
-        if (contentLength < 4) {
-            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid APK\"}");
-            return;
-        }
-
-        File apkDirectory = new File(appContext.getCacheDir(), "apk-updates");
-        if (apkDirectory.exists() && !apkDirectory.isDirectory()) {
-            sendResponse(output, 500, "Internal Server Error",
-                    "{\"error\":\"could not prepare APK update\"}");
-            return;
-        }
-        if (!apkDirectory.exists() && !apkDirectory.mkdirs()) {
-            sendResponse(output, 500, "Internal Server Error",
-                    "{\"error\":\"could not prepare APK update\"}");
-            return;
-        }
-
-        File apkFile;
-        try {
-            apkFile = File.createTempFile("pending-update-", ".apk", apkDirectory);
-        } catch (IOException | SecurityException error) {
-            Log.e(TAG, "Could not create temporary APK file", error);
-            sendResponse(output, 500, "Internal Server Error",
-                    "{\"error\":\"could not prepare APK update\"}");
-            return;
-        }
-        byte[] buffer = new byte[8192];
-        byte[] signature = new byte[2];
-        int signatureLength = 0;
-        int remaining = contentLength;
-        try (FileOutputStream fileOutput = new FileOutputStream(apkFile)) {
-            while (remaining > 0) {
-                int bytesRead = input.read(buffer, 0, Math.min(buffer.length, remaining));
-                if (bytesRead == -1) {
-                    deleteFile(apkFile);
-                    sendResponse(output, 400, "Bad Request", "{\"error\":\"incomplete APK\"}");
-                    return;
-                }
-                if (signatureLength < signature.length) {
-                    int signatureBytes = Math.min(signature.length - signatureLength, bytesRead);
-                    System.arraycopy(buffer, 0, signature, signatureLength, signatureBytes);
-                    signatureLength += signatureBytes;
-                }
-                fileOutput.write(buffer, 0, bytesRead);
-                remaining -= bytesRead;
-            }
-        } catch (IOException error) {
-            deleteFile(apkFile);
-            Log.e(TAG, "Could not save uploaded APK", error);
-            sendResponse(output, 500, "Internal Server Error",
-                    "{\"error\":\"could not save APK update\"}");
-            return;
-        }
-
-        if (signature[0] != 'P' || signature[1] != 'K') {
-            deleteFile(apkFile);
-            sendResponse(output, 400, "Bad Request", "{\"error\":\"invalid APK\"}");
-            return;
-        }
-
-        sendResponse(output, 202, "Accepted", "{\"received\":true}");
-        stateListener.onApkReceived(apkFile);
     }
 
     private void deleteFile(File file) {

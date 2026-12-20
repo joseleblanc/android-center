@@ -3,6 +3,7 @@ plugins {
 }
 
 def painelSigningStoreFile = System.getenv('PAINEL_SIGNING_STORE_FILE')
+def painelVersionCode = (project.findProperty('appVersionCode') ?: '1').toString().toInteger()
 
 android {
     namespace 'com.painel.android'
@@ -23,8 +24,8 @@ android {
         applicationId 'com.painel.android'
         minSdk 23
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode painelVersionCode
+        versionName "1.0.${painelVersionCode}"
     }
 
     buildTypes {
