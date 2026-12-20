@@ -1,7 +1,7 @@
 // ===== CONFIGURAÇÃO =====
 const CFG = {
-  cidade: 'Pontal do Paraná',
-  lat: -25.6725, lon: -48.5111,
+  cidade: 'Araruna, PR',
+  lat: -23.93167, lon: -52.49639,
   feeds: [
     {nome:'G1 Paraná', url:'https://g1.globo.com/rss/g1/pr/parana/'},
     {nome:'G1',        url:'https://g1.globo.com/rss/g1/'}
@@ -769,6 +769,194 @@ function receberLinkYoutube(texto){
   return true;
 }
 window.receberLinkYoutube = receberLinkYoutube;
+
+// ===== ASSISTENTE DE VOZ (GEMINI) =====
+const CHAVE_GEMINI = 'painel.gemini.api-key.v1';
+let chaveGemini = '';
+let reconhecimentoVoz = null;
+let vozEmAndamento = false;
+
+try{
+  chaveGemini = localStorage.getItem(CHAVE_GEMINI) || '';
+}catch(e){
+  console.warn('Não foi possível ler a chave local do Gemini.',e);
+}
+
+function mostrarAssistente(status,resposta=''){
+  $('assistenteFeedback').hidden = false;
+  $('assistenteStatus').textContent = status;
+  $('assistenteResposta').textContent = resposta;
+}
+
+function enviarComandoNativo(comando){
+  if(!window.PainelNative || typeof window.PainelNative.postMessage !== 'function') return false;
+  window.PainelNative.postMessage(JSON.stringify(comando));
+  return true;
+}
+
+function configurarChaveGemini(){
+  $('chaveGemini').value = chaveGemini;
+  $('dialogoGemini').showModal();
+}
+
+$('configurarGemini').addEventListener('click',configurarChaveGemini);
+$('cancelarGemini').addEventListener('click',()=>$('dialogoGemini').close());
+$('fecharAssistente').addEventListener('click',()=>$('assistenteFeedback').hidden = true);
+$('linkGoogleAiStudio').addEventListener('click',evento=>{
+  if(enviarComandoNativo({acao:'abrirGoogleAiStudio'})){
+    evento.preventDefault();
+  }
+});
+$('formularioGemini').addEventListener('submit',evento=>{
+  evento.preventDefault();
+  const novaChave = $('chaveGemini').value.trim();
+  try{
+    if(novaChave) localStorage.setItem(CHAVE_GEMINI,novaChave);
+    else localStorage.removeItem(CHAVE_GEMINI);
+    chaveGemini = novaChave;
+    $('dialogoGemini').close();
+    mostrarAssistente(novaChave ? 'Chave do Gemini salva neste aparelho.' : 'Chave do Gemini removida.');
+  }catch(erro){
+    mostrarAssistente('Não foi possível salvar a chave neste aparelho.');
+  }
+});
+
+function buscarMusicaPorVoz(busca){
+  const consulta = busca.trim().slice(0,200);
+  if(!consulta) return false;
+  mostrarAssistente('Buscando no YouTube Music:',consulta);
+  if(!enviarComandoNativo({acao:'buscarMusica',consulta})){
+    location.href = `https://music.youtube.com/search?q=${encodeURIComponent(consulta)}`;
+  }
+  return true;
+}
+
+async function responderGemini(pergunta){
+  if(!chaveGemini){
+    mostrarAssistente('Para responder perguntas, configure primeiro uma chave gratuita do Gemini.');
+    configurarChaveGemini();
+    return;
+  }
+  mostrarAssistente('Consultando o Gemini…');
+  const contexto = `Painel atual: ${new Date().toLocaleString('pt-BR')}; cidade ${CFG.cidade}; `+
+    `temperatura ${$('temp').textContent}; condição ${$('desc').textContent}.`;
+  const controlador = new AbortController();
+  const temporizador = setTimeout(()=>controlador.abort(),45000);
+  try{
+    const resposta = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',
+      {
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json',
+          'x-goog-api-key':chaveGemini
+        },
+        body:JSON.stringify({
+          contents:[{parts:[{text:
+            `Responda em português brasileiro, de forma direta e breve. `+
+            `Não afirme que realizou ações no aparelho. Contexto: ${contexto}\nPergunta: ${pergunta}`
+          }]}],
+          generationConfig:{maxOutputTokens:400}
+        }),
+        signal:controlador.signal
+      }
+    );
+    const dados = await resposta.json();
+    if(!resposta.ok){
+      const detalhe = dados.error && dados.error.message;
+      throw new Error(detalhe || `Erro HTTP ${resposta.status}`);
+    }
+    const texto = dados.candidates && dados.candidates[0] &&
+      dados.candidates[0].content && dados.candidates[0].content.parts
+        .map(parte=>parte.text || '').join('').trim();
+    if(!texto) throw new Error('O Gemini não retornou uma resposta. Tente reformular a pergunta.');
+    mostrarAssistente(`Você: ${pergunta}`,texto);
+    if('speechSynthesis' in window){
+      try{
+        speechSynthesis.cancel();
+        const fala = new SpeechSynthesisUtterance(texto);
+        fala.lang = 'pt-BR';
+        fala.rate = 0.96;
+        speechSynthesis.speak(fala);
+      }catch(erro){
+        mostrarAssistente('Resposta recebida, mas não foi possível ler em voz alta:',erro.message);
+      }
+    }
+  }catch(erro){
+    const mensagem = erro.name === 'AbortError'
+      ? 'O Gemini demorou para responder. Tente novamente.'
+      : erro.message;
+    mostrarAssistente('Não foi possível obter uma resposta do Gemini:',mensagem);
+  }finally{
+    clearTimeout(temporizador);
+  }
+}
+
+async function processarComandoVoz(transcricao){
+  const texto = String(transcricao || '').trim();
+  if(!texto) return;
+  mostrarAssistente(`Você: ${texto}`);
+  const comandoMusica = texto.match(
+    /^(?:por favor\s+)?(?:(?:toque|toca|tocar|coloque|coloca|colocar|reproduza|reproduzir|bota|botar|ouça|ouvir|play)\s+(?:(?:(?:a|uma)\s+)?(?:música|musica|canção|cancao)\s+)?|(?:quero\s+)?ouvir\s+)(.+)$/i
+  );
+  if(comandoMusica && buscarMusicaPorVoz(
+    comandoMusica[1].replace(/^(?:de|do|da|dos|das)\s+/i,'')
+  )) return;
+  await responderGemini(texto);
+}
+
+window.receberComandoVoz = (transcricao,erro)=>{
+  vozEmAndamento = false;
+  $('assistenteVoz').disabled = false;
+  if(erro){
+    mostrarAssistente('Não foi possível reconhecer a fala:',erro);
+    return;
+  }
+  processarComandoVoz(transcricao);
+};
+
+function iniciarReconhecimentoVoz(){
+  if(vozEmAndamento) return;
+  vozEmAndamento = true;
+  $('assistenteVoz').disabled = true;
+  mostrarAssistente('Pode falar agora…');
+  if(enviarComandoNativo({acao:'reconhecerVoz'})){
+    return;
+  }
+  const Reconhecimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!Reconhecimento){
+    vozEmAndamento = false;
+    $('assistenteVoz').disabled = false;
+    mostrarAssistente('Reconhecimento de voz indisponível neste navegador.');
+    return;
+  }
+  reconhecimentoVoz = new Reconhecimento();
+  reconhecimentoVoz.lang = 'pt-BR';
+  reconhecimentoVoz.interimResults = false;
+  reconhecimentoVoz.maxAlternatives = 1;
+  reconhecimentoVoz.onresult = evento=>{
+    const fala = evento.results[0] && evento.results[0][0];
+    if(fala) processarComandoVoz(fala.transcript);
+  };
+  reconhecimentoVoz.onerror = evento=>{
+    vozEmAndamento = false;
+    $('assistenteVoz').disabled = false;
+    mostrarAssistente('Falha no reconhecimento de voz:',evento.error || 'Tente novamente.');
+  };
+  reconhecimentoVoz.onend = ()=>{
+    vozEmAndamento = false;
+    $('assistenteVoz').disabled = false;
+  };
+  try{
+    reconhecimentoVoz.start();
+  }catch(erro){
+    vozEmAndamento = false;
+    $('assistenteVoz').disabled = false;
+    mostrarAssistente('Não foi possível iniciar o microfone:',erro.message);
+  }
+}
+
+$('assistenteVoz').addEventListener('click',iniciarReconhecimentoVoz);
 
 // ===== TESTE DE INTERNET E QR CODE DO WI-FI =====
 const URL_TESTE_INTERNET = 'https://speed.cloudflare.com';

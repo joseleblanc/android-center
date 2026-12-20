@@ -36,6 +36,8 @@
       <div class="atualizado" id="atualizado"></div>
       <div class="ponto" id="ponto" title="Alertas desconectados"></div>
       <button class="zap" id="zap" hidden></button>
+      <button class="botao-voz" id="assistenteVoz" type="button" aria-label="Falar com o assistente">🎙 Voz</button>
+      <button class="configuracao" id="configurarGemini" type="button" aria-label="Configurar chave do Gemini">Gemini</button>
       <button class="configuracao" id="configuracao" aria-label="Configurar conexão do MacroDroid">Conexão</button>
     </div>
     <div class="dias" id="dias"></div>
@@ -64,6 +66,27 @@
 </footer>
 </div>
 </section>
+
+<section class="assistente-feedback" id="assistenteFeedback" hidden aria-live="polite">
+  <button class="fechar-assistente" id="fecharAssistente" type="button" aria-label="Fechar resposta">×</button>
+  <p class="assistente-status" id="assistenteStatus"></p>
+  <p class="assistente-resposta" id="assistenteResposta"></p>
+</section>
+
+<dialog class="dialogo-gemini" id="dialogoGemini">
+  <form id="formularioGemini">
+    <h2>Configurar Gemini</h2>
+    <p>Crie uma chave gratuita no <a id="linkGoogleAiStudio" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a> e cole abaixo. Ela fica salva somente neste aparelho.</p>
+    <label for="chaveGemini">Chave da API</label>
+    <input id="chaveGemini" type="password" autocomplete="off" spellcheck="false"
+      placeholder="Cole sua chave do Google AI Studio">
+    <p class="aviso-chave">A chave e as perguntas são enviadas diretamente ao Google. No nível gratuito, o Google pode usar os dados para melhorar os produtos. Não compartilhe a chave; o uso está sujeito aos limites do Google.</p>
+    <div class="acoes-gemini">
+      <button class="botao-principal" type="submit">Salvar</button>
+      <button class="botao-secundario" id="cancelarGemini" type="button">Cancelar</button>
+    </div>
+  </form>
+</dialog>
 
 <section class="pagina pagina-extra pagina-moedas" aria-labelledby="tituloMoedas">
   <header class="cabecalho-pagina">

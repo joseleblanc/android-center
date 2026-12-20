@@ -3,6 +3,7 @@ package com.painel.android;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -14,6 +15,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Log;
@@ -35,7 +37,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebMessageCompat;
+import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewClientCompat;
+import androidx.webkit.WebViewFeature;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -47,8 +52,10 @@ import java.io.OutputStream;
 import java.security.GeneralSecurityException;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -57,6 +64,7 @@ public class MainActivity extends Activity {
     private static final String ASSET_URL =
             "https://appassets.androidplatform.net/assets/index.html";
     private static final int REQUEST_INSTALL_APK_PERMISSION = 2;
+    private static final int REQUEST_VOICE_RECOGNITION = 3;
     private static final int IMMERSIVE_FLAGS =
             View.SYSTEM_UI_FLAG_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -145,6 +153,18 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            Set<String> allowedOrigins = Collections.singleton(
+                    "https://appassets.androidplatform.net");
+            WebViewCompat.addWebMessageListener(webView, "PainelNative", allowedOrigins,
+                    (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                        if (isMainFrame && isPanelAssetOrigin(sourceOrigin)) {
+                            runOnUiThread(() -> handleNativeMessage(message.getData()));
+                        }
+                    });
+        } else {
+            Log.w("PainelVoice", "WebView message listener is unavailable; using browser voice APIs");
+        }
 
         webView.setWebViewClient(new WebViewClientCompat() {
             @Override
@@ -230,6 +250,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_VOICE_RECOGNITION) {
+            if (resultCode == RESULT_OK && data != null) {
+                ArrayList<String> resultados = data.getStringArrayListExtra(
+                        RecognizerIntent.EXTRA_RESULTS);
+                if (resultados != null && !resultados.isEmpty()) {
+                    reportVoiceResult(resultados.get(0), "");
+                    return;
+                }
+            }
+            reportVoiceResult("", "Reconhecimento de voz cancelado ou sem resultado.");
+            return;
+        }
         if (requestCode != REQUEST_INSTALL_APK_PERMISSION) {
             return;
         }
@@ -293,6 +325,84 @@ public class MainActivity extends Activity {
             return true;
         }
         return true;
+    }
+
+    private void reportVoiceResult(String transcript, String error) {
+        if (webView == null || !isPanelPageReady()) {
+            return;
+        }
+        String script = "window.receberComandoVoz("
+                + JSONObject.quote(transcript) + ","
+                + JSONObject.quote(error) + ");";
+        webView.evaluateJavascript(script, null);
+    }
+
+    private void handleNativeMessage(String payload) {
+        if (!isPanelPageReady()) {
+            return;
+        }
+        try {
+            JSONObject message = new JSONObject(payload);
+            String action = message.optString("acao");
+            if ("reconhecerVoz".equals(action)) {
+                startVoiceRecognition();
+            } else if ("buscarMusica".equals(action)) {
+                openMusicSearch(message.optString("consulta"));
+            } else if ("abrirGoogleAiStudio".equals(action)) {
+                openGoogleAiStudio();
+            } else {
+                Log.w("PainelVoice", "Ignoring unknown web message action");
+            }
+        } catch (JSONException error) {
+            Log.e("PainelVoice", "Could not parse a web message", error);
+        }
+    }
+
+    private void startVoiceRecognition() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Fale seu comando");
+        try {
+            startActivityForResult(intent, REQUEST_VOICE_RECOGNITION);
+        } catch (ActivityNotFoundException error) {
+            Log.w("PainelVoice", "No Android speech recognition activity is available", error);
+            reportVoiceResult("", "Instale ou ative um serviço de reconhecimento de voz.");
+        }
+    }
+
+    private void openMusicSearch(String consulta) {
+        String busca = consulta.trim();
+        if (busca.isEmpty()) {
+            return;
+        }
+        if (busca.length() > 200) {
+            busca = busca.substring(0, 200);
+        }
+        Uri uri = Uri.parse("https://music.youtube.com/search?q=" + Uri.encode(busca));
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (ActivityNotFoundException error) {
+            Log.e("PainelVoice", "Could not open YouTube Music search", error);
+            reportVoiceResult("", "Não foi possível abrir a busca de músicas.");
+        }
+    }
+
+    private void openGoogleAiStudio() {
+        Intent intent = new Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://aistudio.google.com/app/apikey"));
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException error) {
+            Log.e("PainelVoice", "Could not open Google AI Studio", error);
+            reportVoiceResult("", "Não foi possível abrir o Google AI Studio.");
+        }
+    }
+
+    private boolean isPanelAssetOrigin(Uri origin) {
+        return "https".equals(origin.getScheme())
+                && "appassets.androidplatform.net".equals(origin.getHost());
     }
 
     private boolean isPanelAssetUrl(Uri uri) {

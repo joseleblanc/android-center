@@ -71,6 +71,26 @@ salva do Wi-Fi e não envia as credenciais pela internet. Para alterar a rede,
 use **Configurar Wi-Fi** na própria tela. Esse armazenamento protegido requer
 um APK atualizado; o envio somente dos arquivos web não inclui o código nativo.
 
+## Assistente de voz com Gemini
+
+1. Abra **Google AI Studio** em <https://aistudio.google.com/app/apikey> e crie
+   uma chave da API Gemini. O modelo usado tem nível gratuito, sujeito à
+   disponibilidade e aos limites definidos pelo Google.
+2. No painel, toque em **Gemini**, cole a chave e salve. Ela fica no
+   armazenamento local deste aparelho e é enviada diretamente à API do Google.
+   No nível gratuito, o Google pode usar perguntas e respostas para melhorar os
+   produtos. Não publique nem compartilhe a chave.
+3. Toque em **Voz** e faça uma pergunta em português. A resposta aparece no
+   painel e é lida em voz alta quando a síntese de voz estiver disponível.
+   Comandos como “tocar música de [artista ou faixa]” abrem a busca no YouTube
+   Music; escolha um resultado para iniciar a reprodução.
+
+O reconhecimento de voz do APK usa o serviço de fala disponível no Android. Em
+navegadores, o comando requer suporte à Web Speech API. Para instalar a
+integração nativa de voz, gere e instale um APK atualizado; o envio somente dos
+arquivos web não adiciona essa ponte nativa. A reprodução automática pode ser
+impedida pelo YouTube Music ou pelo Android.
+
 ## Enviar um link do YouTube ao painel
 
 - **Pelo Android:** no app do YouTube, toque em **Compartilhar** e escolha
