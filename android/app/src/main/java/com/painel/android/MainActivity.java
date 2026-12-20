@@ -1,37 +1,52 @@
 package com.painel.android;
 
-import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.location.LocationManager;
 import android.net.Uri;
-import android.net.wifi.WifiManager;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewClientCompat;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.security.GeneralSecurityException;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -41,6 +56,7 @@ import java.util.concurrent.TimeUnit;
 public class MainActivity extends Activity {
     private static final String ASSET_URL =
             "https://appassets.androidplatform.net/assets/index.html";
+    private static final int REQUEST_INSTALL_APK_PERMISSION = 2;
     private static final int IMMERSIVE_FLAGS =
             View.SYSTEM_UI_FLAG_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -48,10 +64,10 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
-    private static final int WIFI_PERMISSION_REQUEST = 1;
 
     private WebView webView;
     private NotificationRelayServer notificationServer;
+    private WifiCredentialStore wifiCredentialStore;
     private ScheduledExecutorService notificationPoller;
     private final ArrayDeque<String[]> pendingNotifications = new ArrayDeque<>();
     private volatile boolean activityResumed;
@@ -59,11 +75,13 @@ public class MainActivity extends Activity {
     private boolean pageReady;
     private boolean reloadPending;
     private String pendingYoutubeLink;
+    private File pendingApkInstall;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         hideSystemUi();
+        wifiCredentialStore = new WifiCredentialStore(this);
 
         notificationServer = new NotificationRelayServer(this,
                 new NotificationRelayServer.StateListener() {
@@ -75,6 +93,11 @@ public class MainActivity extends Activity {
                     @Override
                     public void onWebAssetsUpdated() {
                         runOnUiThread(() -> MainActivity.this.onWebAssetsUpdated());
+                    }
+
+                    @Override
+                    public void onApkReceived(File apkFile) {
+                        runOnUiThread(() -> MainActivity.this.onApkReceived(apkFile));
                     }
 
                     @Override
@@ -126,12 +149,25 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClientCompat() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return handlePanelUrl(request.getUrl());
+                Uri uri = request.getUrl();
+                if (!request.isForMainFrame() && "painel".equals(uri.getScheme())) {
+                    return true;
+                }
+                if (request.isForMainFrame()
+                        && !"painel".equals(uri.getScheme())
+                        && !isPanelAssetUrl(uri)) {
+                    pageReady = false;
+                }
+                return handlePanelUrl(uri);
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handlePanelUrl(Uri.parse(url));
+                Uri uri = Uri.parse(url);
+                if (!"painel".equals(uri.getScheme()) && !isPanelAssetUrl(uri)) {
+                    pageReady = false;
+                }
+                return handlePanelUrl(uri);
             }
 
             @Override
@@ -150,7 +186,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                if (url.startsWith(ASSET_URL)) {
+                if (isPanelAssetUrl(Uri.parse(url))) {
                     pageReady = true;
                     updateServerIndicator(notificationServer.isRunning());
                     flushPendingNotifications();
@@ -192,6 +228,27 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_INSTALL_APK_PERMISSION) {
+            return;
+        }
+        File apkFile = pendingApkInstall;
+        pendingApkInstall = null;
+        if (apkFile == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && getPackageManager().canRequestPackageInstalls()) {
+            installApk(apkFile);
+        } else {
+            deleteApkFile(apkFile);
+            Toast.makeText(this, "Permissão para instalar APK não concedida.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
@@ -217,81 +274,347 @@ public class MainActivity extends Activity {
     }
 
     private boolean handlePanelUrl(Uri uri) {
-        if ("painel".equals(uri.getScheme()) && "configuracao".equals(uri.getHost())) {
+        if (!"painel".equals(uri.getScheme())) {
+            return false;
+        }
+        if (!isPanelPageReady()) {
+            return true;
+        }
+        if ("configuracao".equals(uri.getHost())) {
             showConnectionDialog();
             return true;
         }
-        if ("painel".equals(uri.getScheme()) && "wifi".equals(uri.getHost())) {
-            requestWifiNetworkName();
+        if ("wifi".equals(uri.getHost())) {
+            requestWifiCredentials();
             return true;
         }
-        return false;
+        if ("wifi-configurar".equals(uri.getHost())) {
+            openWifiSetupDialog();
+            return true;
+        }
+        return true;
     }
 
-    private void requestWifiNetworkName() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(
-                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
-                    WIFI_PERMISSION_REQUEST);
-            return;
-        }
-        sendWifiNetworkName();
+    private boolean isPanelAssetUrl(Uri uri) {
+        return "https".equals(uri.getScheme())
+                && "appassets.androidplatform.net".equals(uri.getHost())
+                && "/assets/index.html".equals(uri.getPath());
     }
 
-    @Override
-    public void onRequestPermissionsResult(
-            int requestCode,
-            String[] permissions,
-            int[] grantResults
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != WIFI_PERMISSION_REQUEST) {
-            return;
-        }
-        if (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
-            sendWifiResult("", "Permissão de localização negada. Você pode digitar o nome da rede.");
-            return;
-        }
-        sendWifiNetworkName();
+    private boolean isPanelPageReady() {
+        return webView != null && pageReady && isPanelAssetUrl(Uri.parse(webView.getUrl()));
     }
 
-    private void sendWifiNetworkName() {
-        LocationManager locationManager =
-                (LocationManager) getSystemService(Context.LOCATION_SERVICE);
-        boolean localizacaoAtivada = locationManager != null
-                && (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
-        if (!localizacaoAtivada) {
-            sendWifiResult("", "Ative a localização do Android para detectar o nome da rede.");
-            return;
+    private void requestWifiCredentials() {
+        try {
+            WifiCredentialStore.Credentials credentials = wifiCredentialStore.load();
+            if (credentials == null) {
+                showWifiSetupDialog(null);
+            } else {
+                sendWifiCredentials(credentials, "");
+            }
+        } catch (GeneralSecurityException | JSONException error) {
+            Log.e("PainelWebView", "Could not load encrypted Wi-Fi credentials", error);
+            sendWifiCredentials(null, "Não foi possível abrir a configuração criptografada do Wi-Fi.");
         }
-
-        WifiManager wifiManager = (WifiManager) getApplicationContext()
-                .getSystemService(Context.WIFI_SERVICE);
-        if (wifiManager == null) {
-            sendWifiResult("", "Não foi possível acessar as informações do Wi-Fi.");
-            return;
-        }
-        String ssid = wifiManager.getConnectionInfo().getSSID();
-        if (ssid == null || "<unknown ssid>".equals(ssid)) {
-            sendWifiResult("", "Não foi possível detectar o Wi-Fi conectado.");
-            return;
-        }
-        if (ssid.length() >= 2 && ssid.startsWith("\"") && ssid.endsWith("\"")) {
-            ssid = ssid.substring(1, ssid.length() - 1);
-        }
-        sendWifiResult(ssid, "");
     }
 
-    private void sendWifiResult(String ssid, String error) {
-        if (webView == null || !pageReady) {
+    private void openWifiSetupDialog() {
+        WifiCredentialStore.Credentials current = null;
+        try {
+            current = wifiCredentialStore.load();
+        } catch (GeneralSecurityException | JSONException error) {
+            Log.e("PainelWebView", "Could not load saved Wi-Fi settings for editing", error);
+        }
+        showWifiSetupDialog(current);
+    }
+
+    private void showWifiSetupDialog(WifiCredentialStore.Credentials current) {
+        if (isFinishing() || !isPanelPageReady()) {
             return;
         }
+        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(padding, padding / 2, padding, 0);
+
+        EditText ssidInput = new EditText(this);
+        ssidInput.setSingleLine(true);
+        ssidInput.setHint("Nome da rede (SSID)");
+        ssidInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
+        ssidInput.setText(current == null ? WifiCredentialStore.DEFAULT_SSID : current.ssid);
+        form.addView(ssidInput, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        EditText passwordInput = new EditText(this);
+        passwordInput.setSingleLine(true);
+        passwordInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        passwordInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(64)});
+        passwordInput.setHint(current == null
+                ? "Senha do Wi-Fi"
+                : "Nova senha (vazio mantém a atual)");
+        form.addView(passwordInput, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Spinner securityInput = new Spinner(this);
+        String[] securityLabels = {"WPA / WPA2 / WPA3", "WEP", "Sem senha"};
+        String[] securityValues = {"WPA", "WEP", "nopass"};
+        ArrayAdapter<String> securityAdapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_spinner_item,
+                securityLabels);
+        securityAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        securityInput.setAdapter(securityAdapter);
+        if (current != null) {
+            for (int i = 0; i < securityValues.length; i++) {
+                if (securityValues[i].equals(current.security)) {
+                    securityInput.setSelection(i);
+                    break;
+                }
+            }
+        }
+        form.addView(securityInput, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView privacyNote = new TextView(this);
+        privacyNote.setText("A senha fica criptografada neste aparelho e não é salva no código.");
+        form.addView(privacyNote, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Configurar QR do Wi-Fi")
+                .setMessage("Os dados são usados somente para montar o QR Code.")
+                .setView(form)
+                .setPositiveButton("Salvar", null)
+                .setNegativeButton(current == null ? "Cancelar" : "Fechar",
+                        (ignored, which) -> onWifiSetupCancelled(current))
+                .create();
+        dialog.setOnCancelListener(ignored -> onWifiSetupCancelled(current));
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    String ssid = ssidInput.getText().toString();
+                    String security = securityValues[securityInput.getSelectedItemPosition()];
+                    String password = passwordInput.getText().toString();
+                    boolean unchangedNetwork = current != null
+                            && current.ssid.equals(ssid)
+                            && current.security.equals(security);
+                    if ("nopass".equals(security)) {
+                        password = "";
+                    } else if (password.isEmpty() && unchangedNetwork) {
+                        password = current.password;
+                    }
+
+                    String validationError =
+                            WifiCredentialStore.validationError(ssid, password, security);
+                    if (validationError != null) {
+                        if (validationError.startsWith("Informe o nome")
+                                || validationError.startsWith("O nome")) {
+                            ssidInput.setError(validationError);
+                            ssidInput.requestFocus();
+                        } else {
+                            passwordInput.setError(validationError);
+                            passwordInput.requestFocus();
+                        }
+                        return;
+                    }
+
+                    WifiCredentialStore.Credentials credentials =
+                            new WifiCredentialStore.Credentials(ssid, password, security);
+                    try {
+                        wifiCredentialStore.save(credentials);
+                        dialog.dismiss();
+                        sendWifiCredentials(credentials, "");
+                    } catch (GeneralSecurityException | JSONException error) {
+                        Log.e("PainelWebView", "Could not save encrypted Wi-Fi credentials", error);
+                        passwordInput.setError("Não foi possível salvar. Tente novamente.");
+                    }
+                }));
+        dialog.show();
+    }
+
+    private void onWifiSetupCancelled(WifiCredentialStore.Credentials current) {
+        if (current == null) {
+            sendWifiCredentials(null, "Configuração cancelada. Toque em Configurar Wi-Fi para tentar novamente.");
+        } else {
+            sendWifiCredentials(current, "");
+        }
+    }
+
+    private void sendWifiCredentials(WifiCredentialStore.Credentials credentials, String error) {
+        if (!isPanelPageReady()) {
+            return;
+        }
+        String ssid = credentials == null ? "" : credentials.ssid;
+        String password = credentials == null ? "" : credentials.password;
+        String security = credentials == null ? "" : credentials.security;
         webView.evaluateJavascript(
-                "if (window.receberWifiSSID) window.receberWifiSSID("
-                        + JSONObject.quote(ssid) + "," + JSONObject.quote(error) + ");",
+                "if (window.receberCredenciaisWifi) window.receberCredenciaisWifi("
+                        + JSONObject.quote(ssid) + ","
+                        + JSONObject.quote(password) + ","
+                        + JSONObject.quote(security) + ","
+                        + JSONObject.quote(error) + ");",
                 null);
+    }
+
+    private void onApkReceived(File apkFile) {
+        if (!activityResumed) {
+            deleteApkFile(apkFile);
+            Toast.makeText(this, "Abra o Painel antes de enviar o APK.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        String validationError = validateApkForUpdate(apkFile);
+        if (validationError != null) {
+            deleteApkFile(apkFile);
+            Toast.makeText(this, validationError, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !getPackageManager().canRequestPackageInstalls()) {
+            pendingApkInstall = apkFile;
+            new AlertDialog.Builder(this)
+                    .setTitle("Permitir atualização do Painel")
+                    .setMessage("Ative a permissão para instalar APKs enviados pelo atualizador. "
+                            + "O Android pedirá confirmação antes de substituir o app.")
+                    .setPositiveButton("Abrir configurações", (dialog, which) -> {
+                        Intent settingsIntent = new Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + getPackageName()));
+                        startActivityForResult(settingsIntent, REQUEST_INSTALL_APK_PERMISSION);
+                    })
+                    .setNegativeButton("Cancelar", (dialog, which) -> {
+                        pendingApkInstall = null;
+                        deleteApkFile(apkFile);
+                    })
+                    .show();
+            return;
+        }
+        installApk(apkFile);
+    }
+
+    private String validateApkForUpdate(File apkFile) {
+        if (!apkFile.isFile() || apkFile.length() < 4) {
+            return "O arquivo recebido não é um APK válido.";
+        }
+        int packageInfoFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
+        PackageManager packageManager = getPackageManager();
+        PackageInfo candidate = packageManager.getPackageArchiveInfo(
+                apkFile.getAbsolutePath(),
+                packageInfoFlags);
+        if (candidate == null || !getPackageName().equals(candidate.packageName)) {
+            return "O APK enviado não pertence ao Painel.";
+        }
+
+        PackageInfo installed;
+        try {
+            installed = packageManager.getPackageInfo(getPackageName(), packageInfoFlags);
+        } catch (PackageManager.NameNotFoundException error) {
+            Log.e("PainelWebView", "Could not read the installed app package", error);
+            return "Não foi possível verificar o app instalado.";
+        }
+        long candidateVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? candidate.getLongVersionCode()
+                : candidate.versionCode;
+        long installedVersion = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? installed.getLongVersionCode()
+                : installed.versionCode;
+        if (candidateVersion < installedVersion) {
+            return "O APK enviado é mais antigo que o app instalado.";
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (candidate.signingInfo == null || installed.signingInfo == null) {
+                return "Não foi possível verificar a assinatura do APK.";
+            }
+            Signature[] candidateSigners = candidate.signingInfo.getApkContentsSigners();
+            if (candidateSigners == null || candidateSigners.length == 0) {
+                return "O APK enviado não tem uma assinatura válida.";
+            }
+            for (Signature signer : candidateSigners) {
+                if (!packageManager.hasSigningCertificate(
+                        getPackageName(),
+                        signer.toByteArray(),
+                        PackageManager.CERT_INPUT_RAW_X509)) {
+                    return "A assinatura do APK é diferente. Não desinstale o app; "
+                            + "gere o APK com a mesma chave de assinatura.";
+                }
+            }
+            return null;
+        }
+
+        if (candidate.signatures == null || installed.signatures == null
+                || !Arrays.equals(candidate.signatures, installed.signatures)) {
+            return "A assinatura do APK é diferente. Não desinstale o app; "
+                    + "gere o APK com a mesma chave de assinatura.";
+        }
+        return null;
+    }
+
+    private void installApk(File apkFile) {
+        PackageInstaller installer = getPackageManager().getPackageInstaller();
+        int sessionId = -1;
+        try {
+            PackageInstaller.SessionParams parameters =
+                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            parameters.setAppPackageName(getPackageName());
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                parameters.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+            }
+            sessionId = installer.createSession(parameters);
+
+            try (PackageInstaller.Session session = installer.openSession(sessionId);
+                    FileInputStream input = new FileInputStream(apkFile);
+                    OutputStream output = session.openWrite("base.apk", 0, apkFile.length())) {
+                byte[] buffer = new byte[64 * 1024];
+                int bytesRead;
+                while ((bytesRead = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, bytesRead);
+                }
+                session.fsync(output);
+
+                Intent statusIntent = new Intent(this, ApkInstallStatusReceiver.class);
+                statusIntent.setAction(getPackageName() + ".APK_INSTALL_STATUS." + sessionId);
+                int pendingIntentFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    pendingIntentFlags |= PendingIntent.FLAG_MUTABLE;
+                }
+                PendingIntent statusPendingIntent = PendingIntent.getBroadcast(
+                        this,
+                        sessionId,
+                        statusIntent,
+                        pendingIntentFlags);
+                session.commit(statusPendingIntent.getIntentSender());
+            }
+            deleteApkFile(apkFile);
+        } catch (IOException | IllegalArgumentException | IllegalStateException
+                | SecurityException error) {
+            if (sessionId >= 0) {
+                try {
+                    installer.abandonSession(sessionId);
+                } catch (SecurityException abandonError) {
+                    Log.w("PainelWebView", "Could not abandon failed APK install session", abandonError);
+                }
+            }
+            deleteApkFile(apkFile);
+            Log.e("PainelWebView", "Could not start APK installation", error);
+            Toast.makeText(this, "Não foi possível iniciar a instalação do APK.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void deleteApkFile(File apkFile) {
+        if (apkFile.exists() && !apkFile.delete()) {
+            Log.w("PainelWebView", "Could not remove temporary APK file");
+        }
     }
 
     private boolean isOverridableAsset(String path) {
@@ -454,6 +777,9 @@ public class MainActivity extends Activity {
                 + "Authorization."
                 + "\n\nPara enviar um link do YouTube pelo PC, use EnviarLinkYoutube.bat "
                 + "com este endereço e Authorization. O destino será /api/youtube."
+                + "\n\nPara atualizar o APK sem desinstalar, execute EnviarApk.bat no PC "
+                + "e confirme a instalação solicitada pelo Android. O APK precisa usar a "
+                + "mesma assinatura do app instalado."
                 + "\n\nMantenha o Painel aberto para receber alertas e atualizações.";
 
         new AlertDialog.Builder(this)

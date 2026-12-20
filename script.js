@@ -853,81 +853,67 @@ $('iniciarTesteInternet').addEventListener('click',testarInternet);
 
 const wifiNoAndroid = location.protocol === 'https:' &&
   location.hostname === 'appassets.androidplatform.net';
-if(!wifiNoAndroid) $('detectarWifi').hidden = true;
-$('detectarWifi').addEventListener('click',()=>{
-  $('estadoWifi').textContent = 'Solicitando acesso ao nome da rede…';
-  location.href = 'painel://wifi';
-});
+let solicitacaoQrWifiIniciada = false;
+let credenciaisWifiAtuais = null;
+if(!wifiNoAndroid){
+  $('estadoWifi').textContent = 'A configuração protegida do Wi-Fi está disponível no app Android.';
+  $('configurarWifi').hidden = true;
+}
 
-window.receberWifiSSID = (ssid,erro)=>{
+function renderizarQrWifi(){
+  if(!credenciaisWifiAtuais) return;
+  const {ssid,senha,seguranca} = credenciaisWifiAtuais;
+  if(typeof QRCode === 'undefined'){
+    $('estadoWifi').textContent = 'O gerador de QR Code não carregou. Verifique a conexão e tente novamente.';
+    return;
+  }
+  const dadosWifi = seguranca==='nopass'
+    ? `WIFI:T:nopass;S:${escaparWifi(ssid)};;`
+    : `WIFI:T:${seguranca};S:${escaparWifi(ssid)};P:${escaparWifi(senha)};;`;
+  const tamanho = Math.round(Math.min(300,innerWidth*.72,innerHeight*.42));
+  $('qrWifi').replaceChildren();
+  new QRCode($('qrWifi'),{
+    text:dadosWifi,width:tamanho,height:tamanho,colorDark:'#000000',colorLight:'#ffffff',
+    correctLevel:QRCode.CorrectLevel.M
+  });
+  $('estadoWifi').textContent = 'QR Code pronto. A senha fica criptografada neste aparelho.';
+}
+
+window.receberCredenciaisWifi = (ssid,senha,seguranca,erro)=>{
   if(erro){
+    credenciaisWifiAtuais = null;
+    $('wifiRedeNome').textContent = '';
+    $('qrWifi').replaceChildren();
     $('estadoWifi').textContent = erro;
     return;
   }
-  $('wifiSsid').value = ssid;
-  $('estadoWifi').textContent = ssid
-    ? 'Rede detectada. Digite a senha para gerar o QR.'
-    : 'Não foi possível detectar o nome da rede. Digite-o manualmente.';
+  credenciaisWifiAtuais = {ssid,senha,seguranca};
+  $('wifiRedeNome').textContent = ssid;
+  renderizarQrWifi();
 };
+
+function carregarQrWifi(){
+  if(!wifiNoAndroid || solicitacaoQrWifiIniciada) return;
+  solicitacaoQrWifiIniciada = true;
+  $('estadoWifi').textContent = 'Carregando configuração segura do Wi-Fi…';
+  location.href = 'painel://wifi';
+}
+
+function configurarWifi(){
+  if(!wifiNoAndroid){
+    $('estadoWifi').textContent = 'Configure o Wi-Fi pelo app Android.';
+    return;
+  }
+  $('estadoWifi').textContent = 'Abrindo configuração protegida…';
+  location.href = 'painel://wifi-configurar';
+}
+
+$('configurarWifi').addEventListener('click',configurarWifi);
+addEventListener('resize',renderizarQrWifi);
 
 function escaparWifi(valor){
   return String(valor).replace(/[\\;,:"]/g,caractere=>`\\${caractere}`);
 }
-
-function validarCredenciaisWifi(ssid,senha,seguranca){
-  if(new TextEncoder().encode(ssid).length>32){
-    throw new Error('O nome da rede deve ter até 32 bytes.');
-  }
-  const tamanhoSenha = new TextEncoder().encode(senha).length;
-  if(seguranca==='WPA' && !((tamanhoSenha>=8 && tamanhoSenha<=63) || /^[a-fA-F0-9]{64}$/.test(senha))){
-    throw new Error('A senha WPA deve ter de 8 a 63 caracteres, ou 64 dígitos hexadecimais.');
-  }
-  if(seguranca==='WEP' && !(/^[\x20-\x7e]{5}$|^[\x20-\x7e]{13}$/.test(senha) ||
-      /^[a-fA-F0-9]{10}$|^[a-fA-F0-9]{26}$/.test(senha))){
-    throw new Error('A senha WEP deve ter 5 ou 13 caracteres, ou 10 ou 26 dígitos hexadecimais.');
-  }
-}
-
-$('formularioWifi').addEventListener('submit',evento=>{
-  evento.preventDefault();
-  const ssid = $('wifiSsid').value;
-  const senha = $('wifiSenha').value;
-  const seguranca = $('wifiSeguranca').value;
-  $('qrWifi').replaceChildren();
-  try{
-    if(!ssid) throw new Error('Informe o nome da rede Wi-Fi.');
-    if(seguranca==='nopass' && senha) throw new Error('Remova a senha ou selecione o tipo de segurança correto.');
-    if(seguranca!=='nopass') validarCredenciaisWifi(ssid,senha,seguranca);
-    if(typeof QRCode === 'undefined') throw new Error('O gerador de QR Code não carregou. Verifique a conexão e tente novamente.');
-    const dadosWifi = seguranca==='nopass'
-      ? `WIFI:T:nopass;S:${escaparWifi(ssid)};;`
-      : `WIFI:T:${seguranca};S:${escaparWifi(ssid)};P:${escaparWifi(senha)};;`;
-    new QRCode($('qrWifi'),{
-      text:dadosWifi,width:220,height:220,colorDark:'#000000',colorLight:'#ffffff',
-      correctLevel:QRCode.CorrectLevel.M
-    });
-    $('estadoWifi').textContent = 'QR Code gerado. Escaneie para conectar à rede.';
-  }catch(erro){
-    $('estadoWifi').textContent = erro.message;
-  }
-});
-
-['wifiSsid','wifiSenha'].forEach(id=>{
-  $(id).addEventListener('input',()=>{
-    $('qrWifi').replaceChildren();
-    $('estadoWifi').textContent = 'Dados alterados. Gere o QR Code novamente.';
-  });
-});
-$('wifiSeguranca').addEventListener('change',()=>{
-  const redeAberta = $('wifiSeguranca').value==='nopass';
-  $('wifiSenha').disabled = redeAberta;
-  $('wifiSenha').required = !redeAberta;
-  if(redeAberta) $('wifiSenha').value = '';
-  $('qrWifi').replaceChildren();
-  $('estadoWifi').textContent = redeAberta
-    ? 'Rede aberta selecionada. A senha não é necessária.'
-    : 'A senha não é salva nem enviada pela internet.';
-});
 
 // ===== NAVEGAÇÃO ENTRE TELAS E NOTÍCIAS =====
 $('dica').onclick = () => $('quadros').scrollIntoView({behavior:'smooth'});
@@ -948,6 +934,7 @@ function atualizarIndicadorTela(){
   });
   if(telaAnterior !== telaAtual && telaAtual === 1 && Date.now()-ultimaCotacao > 15*60000) atualizarCotacoes();
   if(telaAnterior !== telaAtual && telaAtual === 4) ativarYoutube();
+  if(telaAnterior !== telaAtual && telaAtual === 5) carregarQrWifi();
 }
 carrosselTelas.addEventListener('scroll',()=>requestAnimationFrame(atualizarIndicadorTela),{passive:true});
 addEventListener('resize',atualizarIndicadorTela);

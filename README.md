@@ -20,6 +20,36 @@ compartilhe o token.
 Se o atualizador retornar 404, feche e reabra o app, copie o endereço novamente
 em **Conexão** e confirme que instalou o APK da execução mais recente.
 
+## Atualizar o APK sem desinstalar
+
+Baixe o APK de uma nova execução de **Actions → Build Android APK** e coloque-o
+como `app-debug.apk` na pasta do projeto. Com o Painel aberto no celular e ambos
+na mesma rede Wi-Fi, execute `EnviarApk.bat`. Também é possível informar outro
+caminho: `EnviarApk.bat "C:\caminho\painel.apk"`.
+
+Na primeira atualização, o Android pode pedir permissão para instalar apps
+enviados por esta origem; depois, confirme a instalação na tela do instalador.
+O app e seus dados são mantidos quando o APK tem o mesmo `applicationId` e a
+mesma chave de assinatura. Se a assinatura for diferente, o atualizador recusa
+o arquivo — não desinstale o app para contornar isso, pois os dados locais seriam
+apagados. O APK enviado pode ter até 30 MB.
+
+Para manter a mesma assinatura entre builds do GitHub Actions, gere uma keystore
+uma única vez com o `keytool` do JDK e guarde-a em local seguro, fora do
+repositório. Codifique-a em Base64 no PowerShell com
+`[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\caminho\painel.jks"))`.
+Em **Settings → Secrets and variables → Actions** do repositório, crie os
+Secrets `PAINEL_SIGNING_KEY_BASE64` (o resultado Base64),
+`PAINEL_SIGNING_STORE_PASSWORD`, `PAINEL_SIGNING_KEY_ALIAS` e
+`PAINEL_SIGNING_KEY_PASSWORD`. Sem esses Secrets, o workflow usa a assinatura
+debug padrão, que pode não ser igual entre execuções.
+
+O Android não permite trocar a chave de assinatura de um app instalado. Se a
+chave persistente não corresponder à do app atual, não será possível atualizá-lo
+por cima; a migração exige desinstalar e instalar o APK assinado com a nova
+chave, o que apaga os dados locais. O atualizador nunca desinstala o app
+automaticamente.
+
 ## Telas do painel
 
 Deslize horizontalmente ou toque nos indicadores na parte inferior para alternar
@@ -34,10 +64,12 @@ no player oficial incorporado; requer internet e alguns vídeos podem bloquear a
 reprodução incorporada. A tela Rede mede latência HTTP, download e upload usando
 os servidores de teste do Cloudflare, com transferência de até 7 MB por teste.
 Também gera localmente um QR Code de Wi-Fi: no Android, o nome da rede pode ser
-detectado após conceder permissão de localização e ativar a localização do
-dispositivo; a senha deve ser digitada, pois o Android não permite que o app leia
-a senha salva. O nome e a senha usados no QR não são salvos nem enviados pela
-internet.
+pré-preenchido na configuração nativa e a senha é informada uma vez. As
+credenciais ficam criptografadas com uma chave do Android Keystore, fora do
+código-fonte; a aba exibe somente o QR ampliado. O app não consegue ler a senha
+salva do Wi-Fi e não envia as credenciais pela internet. Para alterar a rede,
+use **Configurar Wi-Fi** na própria tela. Esse armazenamento protegido requer
+um APK atualizado; o envio somente dos arquivos web não inclui o código nativo.
 
 ## Enviar um link do YouTube ao painel
 

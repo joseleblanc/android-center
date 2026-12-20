@@ -239,25 +239,12 @@
       <p id="estadoTesteInternet" class="estado-pagina" role="status">Pronto para testar.</p>
       <button id="iniciarTesteInternet" class="botao-principal" type="button">Iniciar teste</button>
     </section>
-    <section class="cartao-rede" aria-labelledby="tituloQrWifi">
-      <h2 id="tituloQrWifi">Gerador de QR Code do Wi-Fi</h2>
-      <p class="descricao-rede">Detectar o nome no Android requer permissão de localização e localização ativada. Digite a senha da rede conectada para gerar o QR.</p>
-      <button id="detectarWifi" class="botao-secundario" type="button">Detectar Wi-Fi conectado</button>
-      <form id="formularioWifi" class="formulario-wifi">
-        <label for="wifiSsid">Nome da rede (SSID)</label>
-        <input id="wifiSsid" name="ssid" type="text" maxlength="32" autocomplete="off" required placeholder="Ex.: Minha rede">
-        <label for="wifiSenha">Senha do Wi-Fi</label>
-        <input id="wifiSenha" name="senha" type="password" maxlength="64" autocomplete="new-password" placeholder="Digite a senha da rede">
-        <label for="wifiSeguranca">Segurança</label>
-        <select id="wifiSeguranca" name="seguranca">
-          <option value="WPA">WPA / WPA2 / WPA3</option>
-          <option value="WEP">WEP</option>
-          <option value="nopass">Sem senha (rede aberta)</option>
-        </select>
-        <p id="estadoWifi" class="estado-pagina" role="status">A senha não é salva nem enviada pela internet.</p>
-        <button class="botao-principal" type="submit">Gerar QR Code</button>
-      </form>
+    <section class="cartao-rede cartao-wifi" aria-labelledby="tituloQrWifi">
+      <h2 id="tituloQrWifi">Wi-Fi</h2>
+      <p id="wifiRedeNome" class="wifi-rede-nome"></p>
+      <p id="estadoWifi" class="estado-pagina" role="status">Carregando configuração segura do Wi-Fi…</p>
       <div id="qrWifi" class="qr-wifi" aria-live="polite"></div>
+      <button id="configurarWifi" class="botao-secundario" type="button">Configurar Wi-Fi</button>
     </section>
   </main>
   <nav class="indicadores-tela" aria-label="Telas do painel">

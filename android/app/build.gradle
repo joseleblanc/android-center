@@ -2,9 +2,22 @@ plugins {
     id 'com.android.application'
 }
 
+def painelSigningStoreFile = System.getenv('PAINEL_SIGNING_STORE_FILE')
+
 android {
     namespace 'com.painel.android'
     compileSdk 36
+
+    if (painelSigningStoreFile) {
+        signingConfigs {
+            painel {
+                storeFile file(painelSigningStoreFile)
+                storePassword System.getenv('PAINEL_SIGNING_STORE_PASSWORD')
+                keyAlias System.getenv('PAINEL_SIGNING_KEY_ALIAS')
+                keyPassword System.getenv('PAINEL_SIGNING_KEY_PASSWORD')
+            }
+        }
+    }
 
     defaultConfig {
         applicationId 'com.painel.android'
@@ -12,6 +25,14 @@ android {
         targetSdk 34
         versionCode 1
         versionName '1.0'
+    }
+
+    buildTypes {
+        debug {
+            if (painelSigningStoreFile) {
+                signingConfig signingConfigs.painel
+            }
+        }
     }
 
     sourceSets {
