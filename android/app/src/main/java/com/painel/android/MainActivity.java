@@ -1,13 +1,17 @@
 package com.painel.android;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.location.LocationManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -44,6 +48,7 @@ public class MainActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+    private static final int WIFI_PERMISSION_REQUEST = 1;
 
     private WebView webView;
     private NotificationRelayServer notificationServer;
@@ -216,7 +221,77 @@ public class MainActivity extends Activity {
             showConnectionDialog();
             return true;
         }
+        if ("painel".equals(uri.getScheme()) && "wifi".equals(uri.getHost())) {
+            requestWifiNetworkName();
+            return true;
+        }
         return false;
+    }
+
+    private void requestWifiNetworkName() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
+                    WIFI_PERMISSION_REQUEST);
+            return;
+        }
+        sendWifiNetworkName();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode,
+            String[] permissions,
+            int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != WIFI_PERMISSION_REQUEST) {
+            return;
+        }
+        if (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
+            sendWifiResult("", "Permissão de localização negada. Você pode digitar o nome da rede.");
+            return;
+        }
+        sendWifiNetworkName();
+    }
+
+    private void sendWifiNetworkName() {
+        LocationManager locationManager =
+                (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        boolean localizacaoAtivada = locationManager != null
+                && (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
+        if (!localizacaoAtivada) {
+            sendWifiResult("", "Ative a localização do Android para detectar o nome da rede.");
+            return;
+        }
+
+        WifiManager wifiManager = (WifiManager) getApplicationContext()
+                .getSystemService(Context.WIFI_SERVICE);
+        if (wifiManager == null) {
+            sendWifiResult("", "Não foi possível acessar as informações do Wi-Fi.");
+            return;
+        }
+        String ssid = wifiManager.getConnectionInfo().getSSID();
+        if (ssid == null || "<unknown ssid>".equals(ssid)) {
+            sendWifiResult("", "Não foi possível detectar o Wi-Fi conectado.");
+            return;
+        }
+        if (ssid.length() >= 2 && ssid.startsWith("\"") && ssid.endsWith("\"")) {
+            ssid = ssid.substring(1, ssid.length() - 1);
+        }
+        sendWifiResult(ssid, "");
+    }
+
+    private void sendWifiResult(String ssid, String error) {
+        if (webView == null || !pageReady) {
+            return;
+        }
+        webView.evaluateJavascript(
+                "if (window.receberWifiSSID) window.receberWifiSSID("
+                        + JSONObject.quote(ssid) + "," + JSONObject.quote(error) + ");",
+                null);
     }
 
     private boolean isOverridableAsset(String path) {

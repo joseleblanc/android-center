@@ -23,7 +23,7 @@ em **Conexão** e confirme que instalou o APK da execução mais recente.
 ## Telas do painel
 
 Deslize horizontalmente ou toque nos indicadores na parte inferior para alternar
-entre o painel principal, as cotações, o calendário, o cronômetro e o YouTube. As cotações de moedas
+entre o painel principal, as cotações, o calendário, o cronômetro, o YouTube e a tela Rede. As cotações de moedas
 podem ser consultadas uma por vez, com um gráfico dos últimos 30 dias, usando a
 internet e sem chave de API. O painel principal também mostra qualidade do ar,
 índice UV e horários de nascer e pôr do sol. Os eventos do calendário podem ser
@@ -31,7 +31,13 @@ adicionados ou removidos, repetir mensal ou anualmente e ficam salvos localmente
 O cronômetro oferece pausa, retomada e registro de voltas, mantendo o estado
 mesmo ao fechar e reabrir o painel. A tela do YouTube carrega vídeos e playlists
 no player oficial incorporado; requer internet e alguns vídeos podem bloquear a
-reprodução incorporada.
+reprodução incorporada. A tela Rede mede latência HTTP, download e upload usando
+os servidores de teste do Cloudflare, com transferência de até 7 MB por teste.
+Também gera localmente um QR Code de Wi-Fi: no Android, o nome da rede pode ser
+detectado após conceder permissão de localização e ativar a localização do
+dispositivo; a senha deve ser digitada, pois o Android não permite que o app leia
+a senha salva. O nome e a senha usados no QR não são salvos nem enviados pela
+internet.
 
 ## Enviar um link do YouTube ao painel
 

@@ -770,6 +770,165 @@ function receberLinkYoutube(texto){
 }
 window.receberLinkYoutube = receberLinkYoutube;
 
+// ===== TESTE DE INTERNET E QR CODE DO WI-FI =====
+const URL_TESTE_INTERNET = 'https://speed.cloudflare.com';
+let testeInternetEmAndamento = false;
+
+async function medirRequisicao(url,opcoes){
+  const controlador = new AbortController();
+  const temporizador = setTimeout(()=>controlador.abort(),30000);
+  const inicio = performance.now();
+  try{
+    const resposta = await fetch(url,{
+      ...opcoes,
+      signal:controlador.signal,
+      cache:'no-store',
+      credentials:'omit'
+    });
+    if(!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    const corpo = opcoes.method === 'POST' ? await resposta.text() : await resposta.arrayBuffer();
+    return {
+      milissegundos:performance.now()-inicio,
+      bytes:opcoes.method === 'POST' ? opcoes.body.size : corpo.byteLength
+    };
+  }finally{
+    clearTimeout(temporizador);
+  }
+}
+
+function formatarMbps(bytes,milissegundos){
+  const mbps = bytes*8/(milissegundos/1000)/1000000;
+  return `${mbps.toLocaleString('pt-BR',{maximumFractionDigits:1})} Mbps`;
+}
+
+async function testarInternet(){
+  if(testeInternetEmAndamento) return;
+  testeInternetEmAndamento = true;
+  $('iniciarTesteInternet').disabled = true;
+  $('resultadoPing').textContent = '…';
+  $('resultadoDownload').textContent = '—';
+  $('resultadoUpload').textContent = '—';
+  try{
+    $('estadoTesteInternet').textContent = 'Medindo latência HTTP…';
+    const temposPing = [];
+    for(let i=0;i<4;i++){
+      const resultado = await medirRequisicao(
+        `${URL_TESTE_INTERNET}/__down?bytes=100&nocache=${Date.now()}-${i}`,
+        {method:'GET'}
+      );
+      temposPing.push(resultado.milissegundos);
+    }
+    const mediaPing = temposPing.reduce((total,tempo)=>total+tempo,0)/temposPing.length;
+    $('resultadoPing').textContent = `${Math.round(mediaPing)} ms`;
+
+    $('estadoTesteInternet').textContent = 'Medindo download…';
+    const download = await medirRequisicao(
+      `${URL_TESTE_INTERNET}/__down?bytes=3999600&nocache=${Date.now()}`,
+      {method:'GET'}
+    );
+    $('resultadoDownload').textContent = formatarMbps(download.bytes,download.milissegundos);
+
+    $('estadoTesteInternet').textContent = 'Medindo upload…';
+    const dadosUpload = new Uint8Array(3000000);
+    for(let inicio=0;inicio<dadosUpload.length;inicio+=65536){
+      crypto.getRandomValues(dadosUpload.subarray(inicio,Math.min(inicio+65536,dadosUpload.length)));
+    }
+    const arquivoUpload = new Blob([dadosUpload],{type:'text/plain'});
+    const upload = await medirRequisicao(
+      `${URL_TESTE_INTERNET}/__up?nocache=${Date.now()}`,
+      {method:'POST',headers:{'Content-Type':'text/plain'},body:arquivoUpload}
+    );
+    $('resultadoUpload').textContent = formatarMbps(upload.bytes,upload.milissegundos);
+    $('estadoTesteInternet').textContent = 'Teste concluído.';
+  }catch(erro){
+    $('estadoTesteInternet').textContent =
+      `Não foi possível concluir o teste: ${erro.name === 'AbortError' ? 'tempo limite excedido.' : erro.message}`;
+  }finally{
+    testeInternetEmAndamento = false;
+    $('iniciarTesteInternet').disabled = false;
+  }
+}
+
+$('iniciarTesteInternet').addEventListener('click',testarInternet);
+
+const wifiNoAndroid = location.protocol === 'https:' &&
+  location.hostname === 'appassets.androidplatform.net';
+if(!wifiNoAndroid) $('detectarWifi').hidden = true;
+$('detectarWifi').addEventListener('click',()=>{
+  $('estadoWifi').textContent = 'Solicitando acesso ao nome da rede…';
+  location.href = 'painel://wifi';
+});
+
+window.receberWifiSSID = (ssid,erro)=>{
+  if(erro){
+    $('estadoWifi').textContent = erro;
+    return;
+  }
+  $('wifiSsid').value = ssid;
+  $('estadoWifi').textContent = ssid
+    ? 'Rede detectada. Digite a senha para gerar o QR.'
+    : 'Não foi possível detectar o nome da rede. Digite-o manualmente.';
+};
+
+function escaparWifi(valor){
+  return String(valor).replace(/[\\;,:"]/g,caractere=>`\\${caractere}`);
+}
+
+function validarCredenciaisWifi(ssid,senha,seguranca){
+  if(new TextEncoder().encode(ssid).length>32){
+    throw new Error('O nome da rede deve ter até 32 bytes.');
+  }
+  const tamanhoSenha = new TextEncoder().encode(senha).length;
+  if(seguranca==='WPA' && !((tamanhoSenha>=8 && tamanhoSenha<=63) || /^[a-fA-F0-9]{64}$/.test(senha))){
+    throw new Error('A senha WPA deve ter de 8 a 63 caracteres, ou 64 dígitos hexadecimais.');
+  }
+  if(seguranca==='WEP' && !(/^[\x20-\x7e]{5}$|^[\x20-\x7e]{13}$/.test(senha) ||
+      /^[a-fA-F0-9]{10}$|^[a-fA-F0-9]{26}$/.test(senha))){
+    throw new Error('A senha WEP deve ter 5 ou 13 caracteres, ou 10 ou 26 dígitos hexadecimais.');
+  }
+}
+
+$('formularioWifi').addEventListener('submit',evento=>{
+  evento.preventDefault();
+  const ssid = $('wifiSsid').value;
+  const senha = $('wifiSenha').value;
+  const seguranca = $('wifiSeguranca').value;
+  $('qrWifi').replaceChildren();
+  try{
+    if(!ssid) throw new Error('Informe o nome da rede Wi-Fi.');
+    if(seguranca==='nopass' && senha) throw new Error('Remova a senha ou selecione o tipo de segurança correto.');
+    if(seguranca!=='nopass') validarCredenciaisWifi(ssid,senha,seguranca);
+    if(typeof QRCode === 'undefined') throw new Error('O gerador de QR Code não carregou. Verifique a conexão e tente novamente.');
+    const dadosWifi = seguranca==='nopass'
+      ? `WIFI:T:nopass;S:${escaparWifi(ssid)};;`
+      : `WIFI:T:${seguranca};S:${escaparWifi(ssid)};P:${escaparWifi(senha)};;`;
+    new QRCode($('qrWifi'),{
+      text:dadosWifi,width:220,height:220,colorDark:'#000000',colorLight:'#ffffff',
+      correctLevel:QRCode.CorrectLevel.M
+    });
+    $('estadoWifi').textContent = 'QR Code gerado. Escaneie para conectar à rede.';
+  }catch(erro){
+    $('estadoWifi').textContent = erro.message;
+  }
+});
+
+['wifiSsid','wifiSenha'].forEach(id=>{
+  $(id).addEventListener('input',()=>{
+    $('qrWifi').replaceChildren();
+    $('estadoWifi').textContent = 'Dados alterados. Gere o QR Code novamente.';
+  });
+});
+$('wifiSeguranca').addEventListener('change',()=>{
+  const redeAberta = $('wifiSeguranca').value==='nopass';
+  $('wifiSenha').disabled = redeAberta;
+  $('wifiSenha').required = !redeAberta;
+  if(redeAberta) $('wifiSenha').value = '';
+  $('qrWifi').replaceChildren();
+  $('estadoWifi').textContent = redeAberta
+    ? 'Rede aberta selecionada. A senha não é necessária.'
+    : 'A senha não é salva nem enviada pela internet.';
+});
+
 // ===== NAVEGAÇÃO ENTRE TELAS E NOTÍCIAS =====
 $('dica').onclick = () => $('quadros').scrollIntoView({behavior:'smooth'});
 $('topo').onclick = () => scrollTo({top:0,behavior:'smooth'});
