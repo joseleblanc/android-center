@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private PanelHttpServer panelServer;
     private WifiCredentialStore wifiCredentialStore;
+    private boolean activityResumed;
     private boolean pageReady;
     private boolean reloadPending;
     private String pendingYoutubeLink;
@@ -187,6 +188,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         hideSystemUi();
+        activityResumed = true;
         if (reloadPending) {
             reloadUpdatedPanel();
         }
@@ -205,6 +207,12 @@ public class MainActivity extends Activity {
         if (hasFocus) {
             hideSystemUi();
         }
+    }
+
+    @Override
+    protected void onPause() {
+        activityResumed = false;
+        super.onPause();
     }
 
     @Override
