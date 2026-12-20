@@ -42,12 +42,8 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.PAINEL_SIGNING_KEY_PASSWORD }}
         run: |
           if [ -z "$SIGNING_KEY_BASE64" ]; then
-            if [ -n "$SIGNING_STORE_PASSWORD" ] || [ -n "$SIGNING_KEY_ALIAS" ] || [ -n "$SIGNING_KEY_PASSWORD" ]; then
-              echo "::error::Configure all persistent APK signing secrets together."
-              exit 1
-            fi
-            echo "::warning::Persistent signing is not configured; APK updates may fail if the debug signing key changes."
-            exit 0
+            echo "::error::Persistent APK signing is required. Configure all PAINEL_SIGNING_* secrets before building."
+            exit 1
           fi
           if [ -z "$SIGNING_STORE_PASSWORD" ] || [ -z "$SIGNING_KEY_ALIAS" ] || [ -z "$SIGNING_KEY_PASSWORD" ]; then
             echo "::error::All persistent APK signing secrets must be configured."
@@ -62,7 +58,7 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        run: gradle --no-daemon --stacktrace :app:assembleDebug -PappVersionCode="$GITHUB_RUN_NUMBER"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
