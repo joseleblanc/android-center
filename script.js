@@ -2,10 +2,16 @@
 const CFG = {
   cidade: 'Araruna, PR',
   lat: -23.93167, lon: -52.49639,
-  feeds: [
-    {nome:'G1 Paraná', url:'https://g1.globo.com/rss/g1/pr/parana/'},
-    {nome:'G1',        url:'https://g1.globo.com/rss/g1/'}
-  ],
+  logoBloqueio: 'https://cdn.discordapp.com/attachments/1223007935525949532/1584555601646850088/Gemini_Generated_Image_d8cb8e4274918057.png?ex=6b2a73e7&is=6b292267&hm=d60691f7d854534e08b1d62469186c8ef141e7a103ad6aa32b32a81e26c36e46&', // <--- cole o link da sua logo aqui
+feeds: [
+  {nome:'G1 Paraná',           url:'https://g1.globo.com/rss/g1/pr/parana/'},
+  {nome:'G1',                  url:'https://g1.globo.com/rss/g1/'},
+  {nome:'Tribuna do Interior', url:'https://www.tribunadointerior.com.br/feed/'},
+  {nome:'Tribuna do Paraná',   url:'https://www.tribunapr.com.br/feed/'},
+  {nome:'Gazeta do Povo',      url:'https://www.gazetadopovo.com.br/feed/rss/ultimas-noticias.xml'},
+  {nome:'Agência Brasil',      url:'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml'},
+  {nome:'UOL Notícias',        url:'https://rss.uol.com.br/feed/noticias.xml'}
+],
   maxPorFeed: 12,
   climaMin: 15,    // minutos entre atualizações do clima
   noticiasMin: 5  // minutos entre atualizações das notícias
@@ -132,7 +138,7 @@ async function buscar(url, tipo){
     return tipo === 'json' ? await r.json() : await r.text();
   } finally { clearTimeout(t); }
 }
-const okImg = u => okUrl(u).replace(/^http:\/\//i, 'https://');   // http dentro do app seria bloqueado
+const okImg = u => okUrl(u).replace(/^http:\/\//i, 'https://');
 const okUrl = u => /^https?:\/\//i.test(u||'') ? u : '';
 const imgDe = h => { const m = /<img[^>]+src=["']([^"']+)["']/i.exec(h||''); return m ? m[1] : ''; };
 const quando = d => {
@@ -928,7 +934,7 @@ $('configurarWifi').addEventListener('click',configurarWifi);
 addEventListener('resize',renderizarQrWifi);
 
 function escaparWifi(valor){
-  return String(valor).replace(/[\\;,:"]/g,caractere=>`\\${caractere}`);
+  return String(valor).replace(/[\;,:"]/g,caractere=>`\${caractere}`);
 }
 
 // ===== NAVEGAÇÃO ENTRE TELAS E NOTÍCIAS =====
@@ -1073,3 +1079,204 @@ $('visorCarrossel').addEventListener('click', e=>{
     $('visorCarrossel').classList.remove('tela-cheia-fallback');
   }
 });
+
+// ===== TELA DE BLOQUEIO (RELÓGIO ANALÓGICO + SLIDER) =====
+(function iniciarTelaBloqueio(){
+  const tela = $('telaBloqueio');
+  const logo = $('bloqueioLogo');
+  const marcadores = $('marcadoresRelogio');
+  const ponteiroHora = $('ponteiroHora');
+  const ponteiroMin = $('ponteiroMinuto');
+  const ponteiroSeg = $('ponteiroSegundo');
+  const dataBloqueio = $('bloqueioData');
+  const slider = $('sliderDesbloquear');
+  const botao = $('sliderBotao');
+  const progresso = $('sliderProgresso');
+  const btnBloquear = $('btnBloquear');
+
+  if(!tela || !slider || !botao) return;
+
+  // Define a logo pelo link configurado em CFG.logoBloqueio
+  if(CFG.logoBloqueio && /^https?:\/\//i.test(CFG.logoBloqueio)){
+    logo.src = CFG.logoBloqueio;
+    logo.hidden = false;
+    logo.onerror = () => { logo.hidden = true; };
+  }
+
+  // Cria os 12 marcadores do relógio analógico
+  for(let i = 0; i < 12; i++){
+    const m = document.createElement('div');
+    m.className = 'marcador-hora' + (i % 3 === 0 ? ' principal' : '');
+    m.style.setProperty('--rot', `${i * 30}deg`);
+    marcadores.append(m);
+  }
+
+  // Atualiza os ponteiros e a data
+  function atualizarRelogioAnalogico(){
+    const agora = new Date();
+    const s = agora.getSeconds();
+    const m = agora.getMinutes();
+    const h = agora.getHours() % 12;
+
+    const angSeg = s * 6;
+    const angMin = m * 6 + s * 0.1;
+    const angHora = h * 30 + m * 0.5;
+
+    ponteiroSeg.style.transform = `translateX(-50%) rotate(${angSeg}deg)`;
+    ponteiroMin.style.transform = `translateX(-50%) rotate(${angMin}deg)`;
+    ponteiroHora.style.transform = `translateX(-50%) rotate(${angHora}deg)`;
+    dataBloqueio.textContent = agora.toLocaleDateString('pt-BR', {
+      weekday: 'long', day: 'numeric', month: 'long'
+    });
+  }
+  atualizarRelogioAnalogico();
+  setInterval(atualizarRelogioAnalogico, 1000);
+
+  // Lógica de arrastar para desbloquear (funciona com toque e mouse)
+  let arrastando = false;
+  let inicioX = 0;
+  let deslocamento = 0;
+
+  function maxDeslocamento(){
+    return Math.max(0, slider.clientWidth - botao.offsetWidth - 8);
+  }
+
+  function resetarSlider(animar = true){
+    deslocamento = 0;
+    slider.classList.toggle('voltando', animar);
+    botao.style.transform = 'translateX(0px)';
+    progresso.style.width = '0px';
+  }
+
+  function desbloquear(){
+    tela.classList.add('desbloqueada');
+    setTimeout(() => resetarSlider(false), 450);
+  }
+
+  function bloquear(){
+    resetarSlider(false);
+    tela.classList.remove('desbloqueada');
+  }
+
+  botao.addEventListener('pointerdown', e => {
+    arrastando = true;
+    inicioX = e.clientX - deslocamento;
+    slider.classList.remove('voltando');
+    botao.setPointerCapture(e.pointerId);
+  });
+
+  botao.addEventListener('pointermove', e => {
+    if(!arrastando) return;
+    const limite = maxDeslocamento();
+    deslocamento = Math.min(Math.max(0, e.clientX - inicioX), limite);
+    botao.style.transform = `translateX(${deslocamento}px)`;
+    progresso.style.width = `${deslocamento + botao.offsetWidth / 2}px`;
+  });
+
+  function finalizarArraste(){
+    if(!arrastando) return;
+    arrastando = false;
+    if(deslocamento >= maxDeslocamento() * 0.78){
+      desbloquear();
+    }else{
+      resetarSlider(true);
+    }
+  }
+
+  botao.addEventListener('pointerup', finalizarArraste);
+  botao.addEventListener('pointercancel', finalizarArraste);
+
+  // Acessibilidade: permite desbloquear com Enter/Espaço quando focado
+  botao.addEventListener('keydown', e => {
+    if(e.key === 'Enter' || e.key === ' ') desbloquear();
+  });
+
+  if(btnBloquear) btnBloquear.addEventListener('click', bloquear);
+})();
+
+// ===== DESPERTADOR =====
+(function iniciarDespertador(){
+  const CHAVE = 'painel.despertador.v1';
+  const DIAS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  let alarmes = [], soneca = 0, contexto = null, toque = null, limite = null;
+  try{
+    const v = JSON.parse(localStorage.getItem(CHAVE) || '[]');
+    if(Array.isArray(v)) alarmes = v.filter(a => a && /^\d\d:\d\d$/.test(a.hora) && Array.isArray(a.dias));
+  }catch(e){ $('estadoAlarme').textContent = 'Não foi possível ler os alarmes salvos.'; }
+
+  function salvar(){
+    try{ localStorage.setItem(CHAVE, JSON.stringify(alarmes)); }
+    catch(e){ $('estadoAlarme').textContent = 'Não foi possível salvar neste aparelho.'; }
+  }
+  function prepararSom(){
+    contexto = contexto || new (window.AudioContext || window.webkitAudioContext)();
+    if(contexto.state === 'suspended') contexto.resume();
+  }
+  addEventListener('pointerdown', prepararSom);
+  function bipes(){
+    [0, .25, .5, .75].forEach(t => {
+      const o = contexto.createOscillator(), g = contexto.createGain();
+      o.type = 'square'; o.frequency.value = 880;
+      g.gain.value = .5; o.connect(g); g.connect(contexto.destination);
+      o.start(contexto.currentTime + t); o.stop(contexto.currentTime + t + .15);
+    });
+  }
+  function parar(){
+    clearInterval(toque); clearTimeout(limite); toque = null;
+    $('alarmeTocando').hidden = true;
+  }
+  function tocar(rotulo){
+    parar(); prepararSom();
+    $('alarmeAgora').textContent = rotulo;
+    $('alarmeTocando').hidden = false;
+    bipes(); toque = setInterval(bipes, 1500);
+    limite = setTimeout(parar, 5 * 60000);
+  }
+  function renderizar(){
+    const lista = $('listaAlarmes');
+    lista.replaceChildren();
+    alarmes.forEach((a, i) => {
+      const li = document.createElement('li'), rotulo = document.createElement('label');
+      const ativo = document.createElement('input'), texto = document.createElement('span');
+      const remover = document.createElement('button');
+      ativo.type = 'checkbox'; ativo.checked = a.ativo;
+      ativo.onchange = () => { a.ativo = ativo.checked; soneca = 0; salvar(); };
+      texto.textContent = a.hora + ' · ' + (a.dias.length ? a.dias.map(d => DIAS[d]).join(', ') : 'uma vez');
+      remover.type = 'button'; remover.className = 'remover-evento'; remover.textContent = 'Remover';
+      remover.onclick = () => { alarmes.splice(i, 1); soneca = 0; salvar(); renderizar(); };
+      rotulo.append(ativo, texto); li.append(rotulo, remover); lista.append(li);
+    });
+  }
+  DIAS.forEach((nome, i) => {
+    const l = document.createElement('label'), c = document.createElement('input');
+    c.type = 'checkbox'; c.value = i; l.append(c, nome); $('alarmeDias').append(l);
+  });
+  $('formularioAlarme').onsubmit = e => {
+    e.preventDefault();
+    const hora = $('alarmeHora').value;
+    if(!hora) return;
+    const dias = [...$('alarmeDias').querySelectorAll('input:checked')].map(c => Number(c.value));
+    alarmes.push({hora, dias, ativo:true, ultimo:''});
+    alarmes.sort((a, b) => a.hora.localeCompare(b.hora));
+    salvar(); renderizar(); e.target.reset();
+    $('estadoAlarme').textContent = 'Alarme salvo para ' + hora + '.';
+  };
+  $('testarAlarme').onclick = () => tocar('Teste');
+  $('pararAlarme').onclick = () => { soneca = 0; parar(); };
+  $('sonecaAlarme').onclick = () => { soneca = Date.now() + 9 * 60000; parar(); };
+
+  setInterval(() => {
+    const d = new Date();
+    const hora = d.toTimeString().slice(0, 5);
+    const marca = d.toDateString() + ' ' + hora;
+    if(soneca && Date.now() >= soneca){ soneca = 0; tocar(hora); }
+    alarmes.forEach(a => {
+      if(!a.ativo || a.hora !== hora || a.ultimo === marca) return;
+      if(a.dias.length && !a.dias.includes(d.getDay())) return;
+      a.ultimo = marca;
+      if(!a.dias.length) a.ativo = false;
+      salvar(); renderizar(); tocar(hora);
+    });
+  }, 1000);
+  renderizar();
+})();

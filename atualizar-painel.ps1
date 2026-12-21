@@ -52,8 +52,9 @@ try {
                 [IO.Compression.CompressionLevel]::Optimal)
         }
 
+        $basePath = $PSScriptRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
         foreach ($imgFile in $carouselFiles) {
-            $relativePath = [IO.Path]::GetRelativePath($PSScriptRoot, $imgFile.FullName) -replace '\\', '/'
+            $relativePath = $imgFile.FullName.Substring($basePath.Length) -replace '\\', '/'
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $archive,
                 $imgFile.FullName,

@@ -603,6 +603,7 @@ button:focus-visible{outline:2px solid var(--sol);outline-offset:2px}
   .campos-data{grid-template-columns:1fr}
   .conteudo-rede{grid-template-columns:1fr}
 }
+
 /* ===== GALERIA / CARROSSEL FULL SCREEN ===== */
 .conteudo-imagens{
   align-items:center;
@@ -715,3 +716,213 @@ button:focus-visible{outline:2px solid var(--sol);outline-offset:2px}
   border-radius:0;
   background:#000;
 }
+
+/* ===== TELA DE BLOQUEIO ===== */
+.tela-bloqueio{
+  position:fixed;
+  inset:0;
+  z-index:10000;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:space-between;
+  padding:clamp(24px, 6vh, 64px) 20px calc(clamp(24px, 6vh, 56px) + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(900px 420px at 15% 15%, rgba(105,223,201,.12), transparent 60%),
+    radial-gradient(760px 420px at 85% 80%, rgba(246,185,66,.10), transparent 60%),
+    linear-gradient(160deg, var(--mar) 0%, var(--mar-2) 100%);
+  transition:opacity .45s ease, transform .45s cubic-bezier(.22,.61,.36,1), visibility .45s ease;
+  user-select:none;
+  touch-action:none;
+}
+.tela-bloqueio.desbloqueada{
+  opacity:0;
+  transform:scale(1.03);
+  visibility:hidden;
+  pointer-events:none;
+}
+
+.bloqueio-conteudo{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(16px, 3.5vh, 32px);
+}
+
+.bloqueio-logo{
+  max-width:min(240px, 60vw);
+  max-height:84px;
+  object-fit:contain;
+  filter:drop-shadow(0 6px 18px rgba(0,0,0,.4));
+}
+
+/* RELÓGIO ANALÓGICO */
+.relogio-analogico{
+  position:relative;
+  width:clamp(200px, 38vmin, 300px);
+  height:clamp(200px, 38vmin, 300px);
+  border-radius:50%;
+  background:radial-gradient(circle at 30% 30%, rgba(25,48,66,.92), rgba(8,18,27,.96));
+  border:2px solid var(--borda-forte);
+  box-shadow:
+    0 20px 50px rgba(0,0,0,.5),
+    inset 0 0 28px rgba(105,223,201,.08);
+}
+.marcadores-relogio{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+}
+.marcador-hora{
+  position:absolute;
+  inset:8px;
+  text-align:center;
+  transform:rotate(var(--rot));
+}
+.marcador-hora::before{
+  content:"";
+  display:inline-block;
+  width:2px;
+  height:8px;
+  border-radius:2px;
+  background:rgba(141,165,181,.55);
+}
+.marcador-hora.principal::before{
+  width:3px;
+  height:14px;
+  background:var(--espuma);
+  box-shadow:0 0 8px var(--espuma-glow);
+}
+
+.ponteiro{
+  position:absolute;
+  bottom:50%;
+  left:50%;
+  transform-origin:bottom center;
+  border-radius:999px;
+  transform:translateX(-50%) rotate(0deg);
+}
+.ponteiro-hora{
+  width:6px;
+  height:26%;
+  background:var(--areia);
+  box-shadow:0 2px 8px rgba(0,0,0,.4);
+}
+.ponteiro-minuto{
+  width:4px;
+  height:36%;
+  background:var(--espuma);
+  box-shadow:0 2px 10px rgba(0,0,0,.4);
+}
+.ponteiro-segundo{
+  width:2px;
+  height:41%;
+  background:var(--sol);
+  box-shadow:0 0 8px var(--sol-glow);
+}
+.centro-relogio{
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:12px;
+  height:12px;
+  border-radius:50%;
+  background:var(--sol);
+  border:2px solid var(--mar);
+  transform:translate(-50%, -50%);
+  box-shadow:0 0 12px var(--sol-glow);
+}
+
+.bloqueio-data{
+  font-size:clamp(15px, 2.2vw, 22px);
+  color:var(--suave);
+  text-transform:capitalize;
+  letter-spacing:.02em;
+}
+
+/* SLIDER ARRASTAR PARA DESBLOQUEAR */
+.slider-desbloquear{
+  position:relative;
+  width:min(340px, 86vw);
+  height:58px;
+  border-radius:999px;
+  background:rgba(20, 39, 54, 0.78);
+  border:1px solid var(--borda-forte);
+  backdrop-filter:blur(12px);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  box-shadow:0 12px 30px rgba(0,0,0,.35);
+}
+.slider-texto{
+  font-size:15px;
+  font-weight:500;
+  color:var(--suave);
+  letter-spacing:.02em;
+  pointer-events:none;
+  padding-left:28px;
+  background:linear-gradient(90deg, var(--suave) 0%, var(--areia) 50%, var(--suave) 100%);
+  background-size:200% auto;
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  animation:brilhoSlider 2.6s linear infinite;
+}
+.slider-progresso{
+  position:absolute;
+  left:0;
+  top:0;
+  bottom:0;
+  width:0;
+  background:linear-gradient(90deg, rgba(105,223,201,.18), rgba(105,223,201,.38));
+  pointer-events:none;
+}
+.slider-botao{
+  position:absolute;
+  left:4px;
+  top:4px;
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  background:linear-gradient(135deg, var(--espuma), #49c2ad);
+  color:var(--mar);
+  display:grid;
+  place-items:center;
+  cursor:grab;
+  box-shadow:0 4px 14px rgba(105,223,201,.35);
+  touch-action:none;
+}
+.slider-botao:active{cursor:grabbing}
+.slider-botao svg{width:24px;height:24px;stroke-width:2.5}
+.slider-desbloquear.voltando .slider-botao,
+.slider-desbloquear.voltando .slider-progresso{
+  transition:transform .28s ease, width .28s ease;
+}
+
+@keyframes brilhoSlider{
+  to{background-position:200% center}
+}
+
+@media (orientation:landscape) and (max-height:520px){
+  .tela-bloqueio{padding:14px 20px}
+  .bloqueio-logo{max-height:48px}
+  .relogio-analogico{width:160px;height:160px}
+  .slider-desbloquear{height:50px}
+  .slider-botao{width:40px;height:40px}
+}
+
+/* ===== DESPERTADOR ===== */
+.conteudo-despertador{overflow-y:auto}
+.formulario-alarme{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.formulario-alarme input[type=time]{font:600 32px var(--titulo);color:var(--areia);background:var(--fundo-solido);border:1px solid var(--borda-forte);border-radius:var(--raio);padding:4px 10px;color-scheme:dark}
+.formulario-alarme fieldset{display:flex;flex-wrap:wrap;gap:10px;border:1px solid var(--borda);border-radius:var(--raio);padding:8px 12px;color:var(--suave)}
+.lista-alarmes{list-style:none;display:flex;flex-direction:column;gap:8px}
+.lista-alarmes li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;background:var(--fundo2);border:1px solid var(--borda);border-radius:var(--raio);color:var(--areia)}
+.lista-alarmes label{display:flex;align-items:center;gap:10px;font-size:20px}
+.alarme-tocando{position:fixed;inset:0;z-index:11000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:var(--mar)}
+.alarme-tocando[hidden]{display:none}
+.alarme-tocando strong{font:700 clamp(64px,18vw,160px) var(--titulo);color:var(--sol)}
+.alarme-tocando button{min-width:220px;min-height:56px;font-size:20px}
